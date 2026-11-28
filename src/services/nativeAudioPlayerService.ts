@@ -1,10 +1,13 @@
 
 import {
+    Capacitor,
     registerPlugin,
     type PluginListenerHandle,
 } from "@capacitor/core";
 
 interface NativeAudioPlayerPlugin {
+    connect(): Promise<void>;
+
     play(options: { uri: string }): Promise<void>;
     pause(): Promise<void>;
     resume(): Promise<void>;
@@ -19,6 +22,7 @@ const NativeAudioPlayer =
     registerPlugin<NativeAudioPlayerPlugin>("NativeAudioPlayer");
 
 export async function playNativeAudio(uri: string): Promise<void> {
+    await connectNativeAudioPlayer();
     await NativeAudioPlayer.play({ uri });
 }
 
@@ -34,4 +38,12 @@ export function addNativePlaybackCompletedListener(
     callback: () => void
 ): Promise<PluginListenerHandle> {
     return NativeAudioPlayer.addListener("playbackCompleted", callback);
+}
+
+export async function connectNativeAudioPlayer(): Promise<void> {
+    if (Capacitor.getPlatform() !== "android") {
+        return;
+    }
+
+    await NativeAudioPlayer.connect();
 }
