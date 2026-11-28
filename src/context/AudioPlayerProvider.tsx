@@ -237,7 +237,10 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
         audio.load();
       }
 
-      if (engineRef.current === "native") {
+      if (
+        engineRef.current === "native" &&
+        Capacitor.getPlatform() !== "android"
+      ) {
         pauseNativeAudio().catch(console.error);
       }
 

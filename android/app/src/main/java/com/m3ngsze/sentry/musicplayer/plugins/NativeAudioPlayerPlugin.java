@@ -1,30 +1,96 @@
+
 package com.m3ngsze.sentry.musicplayer.plugins;
 
-import android.media.MediaPlayer;
 import android.net.Uri;
+import android.content.ComponentName;
+
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Player;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+
+import com.google.common.util.concurrent.ListenableFuture;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import android.content.ComponentName;
-
-import androidx.media3.session.MediaController;
-import androidx.media3.session.SessionToken;
-
-import com.google.common.util.concurrent.ListenableFuture;
 
 import com.m3ngsze.sentry.musicplayer.playback.MusicPlaybackService;
 
 @CapacitorPlugin(name = "NativeAudioPlayer")
 public class NativeAudioPlayerPlugin extends Plugin {
-    private MediaPlayer mediaPlayer;
+
     private MediaController mediaController;
     private ListenableFuture<MediaController> controllerFuture;
+    private boolean playbackListenerAttached = false;
+
+    private final Player.Listener playbackListener =
+            new Player.Listener() {
+
+                @Override
+                public void onPlaybackStateChanged(int playbackState) {
+
+                    if (playbackState == Player.STATE_ENDED) {
+                        notifyListeners("playbackCompleted", new JSObject());
+                    }
+                }
+            };
+
+    @PluginMethod
+    public void connect(PluginCall call) {
+
+        if (mediaController != null) {
+            call.resolve();
+            return;
+        }
+
+        if (controllerFuture == null) {
+
+            SessionToken sessionToken = new SessionToken(
+                    getContext(),
+                    new ComponentName(
+                            getContext(),
+                            MusicPlaybackService.class
+                    )
+            );
+
+            controllerFuture = new MediaController.Builder(
+                    getContext(),
+                    sessionToken
+            ).buildAsync();
+        }
+
+        ListenableFuture<MediaController> future = controllerFuture;
+
+        future.addListener(() -> {
+            try {
+                mediaController = future.get();
+
+                if (!playbackListenerAttached) {
+                    mediaController.addListener(playbackListener);
+                    playbackListenerAttached = true;
+                }
+
+                call.resolve();
+
+            } catch (Exception error) {
+
+                controllerFuture = null;
+
+                call.reject(
+                        "Unable to connect to MusicPlaybackService.",
+                        error
+                );
+            }
+
+        }, Runnable::run);
+    }
 
     @PluginMethod
     public void play(PluginCall call) {
+
         String uriString = call.getString("uri");
 
         if (uriString == null || uriString.isEmpty()) {
@@ -32,112 +98,69 @@ public class NativeAudioPlayerPlugin extends Plugin {
             return;
         }
 
+        if (mediaController == null) {
+            call.reject("MediaController is not connected.");
+            return;
+        }
+
         try {
-            releasePlayer();
 
-            mediaPlayer = new MediaPlayer();
+            MediaItem mediaItem = new MediaItem.Builder()
+                    .setUri(Uri.parse(uriString))
+                    .build();
 
-            mediaPlayer.setOnPreparedListener(player -> {
-                player.start();
-                call.resolve();
-            });
+            mediaController.setMediaItem(mediaItem);
+            mediaController.prepare();
+            mediaController.play();
 
-            mediaPlayer.setOnCompletionListener(player -> {
-                notifyListeners("playbackCompleted", new JSObject());
-            });
-
-            mediaPlayer.setOnErrorListener((player, what, extra) -> {
-                call.reject("Unable to play audio. Error: " + what);
-                releasePlayer();
-                return true;
-            });
-
-            Uri uri = Uri.parse(uriString);
-
-            mediaPlayer.setDataSource(getContext(), uri);
-            mediaPlayer.prepareAsync();
+            call.resolve();
 
         } catch (Exception error) {
-            releasePlayer();
-            call.reject("Unable to prepare audio.", error);
+
+            call.reject("Unable to play audio.", error);
         }
     }
 
     @PluginMethod
     public void pause(PluginCall call) {
-        if (mediaPlayer != null && mediaPlayer.isPlaying()) {
-            mediaPlayer.pause();
+
+        if (mediaController == null) {
+            call.reject("MediaController is not connected.");
+            return;
         }
 
+        mediaController.pause();
         call.resolve();
     }
 
     @PluginMethod
     public void resume(PluginCall call) {
-        if (mediaPlayer != null && !mediaPlayer.isPlaying()) {
-            mediaPlayer.start();
+
+        if (mediaController == null) {
+            call.reject("MediaController is not connected.");
+            return;
         }
 
+        mediaController.play();
         call.resolve();
-    }
-
-    private void releasePlayer() {
-        if (mediaPlayer != null) {
-            mediaPlayer.release();
-            mediaPlayer = null;
-        }
     }
 
     @Override
     protected void handleOnDestroy() {
 
+        if (mediaController != null) {
+
+            if (playbackListenerAttached) {
+                mediaController.removeListener(playbackListener);
+                playbackListenerAttached = false;
+            }
+        }
+
         if (controllerFuture != null) {
             MediaController.releaseFuture(controllerFuture);
+
             controllerFuture = null;
             mediaController = null;
         }
-
-        releasePlayer();
-    }
-
-    @PluginMethod
-    public void connect(PluginCall call) {
-
-        // Already connected
-        if (mediaController != null) {
-            call.resolve();
-            return;
-        }
-
-        // Create a token pointing to our playback service
-        SessionToken sessionToken = new SessionToken(
-                getContext(),
-                new ComponentName(
-                        getContext(),
-                        MusicPlaybackService.class
-                )
-        );
-
-        // Connect to the MediaSession asynchronously
-        controllerFuture = new MediaController.Builder(
-                getContext(),
-                sessionToken
-        ).buildAsync();
-
-        ListenableFuture<MediaController> future = controllerFuture;
-
-        future.addListener(() -> {
-            try {
-                mediaController = future.get();
-                call.resolve();
-
-            } catch (Exception error) {
-                controllerFuture = null;
-                call.reject(
-                        "Unable to connect to MusicPlaybackService.",
-                        error
-                );
-            }
-        }, Runnable::run);
     }
 }
