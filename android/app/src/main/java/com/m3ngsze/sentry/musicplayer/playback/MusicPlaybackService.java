@@ -4,11 +4,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
-import androidx.media3.common.MediaItem;
-import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
+import android.util.Log;
 
 public class MusicPlaybackService extends MediaSessionService {
 
@@ -39,13 +38,31 @@ public class MusicPlaybackService extends MediaSessionService {
 
     @Override
     public void onTaskRemoved(@Nullable android.content.Intent rootIntent) {
+
+        if (player == null) {
+            Log.d("MusicPlaybackService", "onTaskRemoved: player is null.");
+            return;
+        }
+
+        Log.d("MusicPlaybackService",
+                "onTaskRemoved"
+                        + " | isPlaying=" + player.isPlaying()
+                        + " | playWhenReady=" + player.getPlayWhenReady()
+                        + " | playbackState=" + player.getPlaybackState()
+                        + " | mediaItemCount=" + player.getMediaItemCount()
+        );
+
         if (player != null && !player.isPlaying()) {
+            Log.d("MusicPlaybackService", "Stopping service because player is not playing.");
             stopSelf();
         }
     }
 
     @Override
     public void onDestroy() {
+
+        Log.d("MusicPlaybackService", "onDestroy called — service is being destroyed.");
+
         if (mediaSession != null) {
             mediaSession.release();
             mediaSession = null;

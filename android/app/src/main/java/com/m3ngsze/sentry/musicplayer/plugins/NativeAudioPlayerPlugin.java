@@ -3,21 +3,21 @@ package com.m3ngsze.sentry.musicplayer.plugins;
 
 import android.net.Uri;
 import android.content.ComponentName;
+import android.os.Looper;
+import android.os.Handler;
 
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
-
 import com.google.common.util.concurrent.ListenableFuture;
-
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-
 import com.m3ngsze.sentry.musicplayer.playback.MusicPlaybackService;
+import androidx.core.content.ContextCompat;
 
 @CapacitorPlugin(name = "NativeAudioPlayer")
 public class NativeAudioPlayerPlugin extends Plugin {
@@ -25,6 +25,9 @@ public class NativeAudioPlayerPlugin extends Plugin {
     private MediaController mediaController;
     private ListenableFuture<MediaController> controllerFuture;
     private boolean playbackListenerAttached = false;
+
+    private final Handler mainHandler =
+            new Handler(Looper.getMainLooper());
 
     private final Player.Listener playbackListener =
             new Player.Listener() {
@@ -59,7 +62,9 @@ public class NativeAudioPlayerPlugin extends Plugin {
             controllerFuture = new MediaController.Builder(
                     getContext(),
                     sessionToken
-            ).buildAsync();
+            )
+                    .setApplicationLooper(Looper.getMainLooper())
+                    .buildAsync();
         }
 
         ListenableFuture<MediaController> future = controllerFuture;
@@ -85,7 +90,7 @@ public class NativeAudioPlayerPlugin extends Plugin {
                 );
             }
 
-        }, Runnable::run);
+        }, ContextCompat.getMainExecutor(getContext()));
     }
 
     @PluginMethod
@@ -98,51 +103,58 @@ public class NativeAudioPlayerPlugin extends Plugin {
             return;
         }
 
-        if (mediaController == null) {
-            call.reject("MediaController is not connected.");
-            return;
-        }
+        mainHandler.post(() -> {
 
-        try {
+            if (mediaController == null) {
+                call.reject("MediaController is not connected.");
+                return;
+            }
 
-            MediaItem mediaItem = new MediaItem.Builder()
-                    .setUri(Uri.parse(uriString))
-                    .build();
+            try {
+                MediaItem mediaItem = new MediaItem.Builder()
+                        .setUri(Uri.parse(uriString))
+                        .build();
 
-            mediaController.setMediaItem(mediaItem);
-            mediaController.prepare();
-            mediaController.play();
+                mediaController.setMediaItem(mediaItem);
+                mediaController.prepare();
+                mediaController.play();
 
-            call.resolve();
+                call.resolve();
 
-        } catch (Exception error) {
-
-            call.reject("Unable to play audio.", error);
-        }
+            } catch (Exception error) {
+                call.reject("Unable to play audio.", error);
+            }
+        });
     }
 
     @PluginMethod
     public void pause(PluginCall call) {
 
-        if (mediaController == null) {
-            call.reject("MediaController is not connected.");
-            return;
-        }
+        mainHandler.post(() -> {
 
-        mediaController.pause();
-        call.resolve();
+            if (mediaController == null) {
+                call.reject("MediaController is not connected.");
+                return;
+            }
+
+            mediaController.pause();
+            call.resolve();
+        });
     }
 
     @PluginMethod
     public void resume(PluginCall call) {
 
-        if (mediaController == null) {
-            call.reject("MediaController is not connected.");
-            return;
-        }
+        mainHandler.post(() -> {
 
-        mediaController.play();
-        call.resolve();
+            if (mediaController == null) {
+                call.reject("MediaController is not connected.");
+                return;
+            }
+
+            mediaController.play();
+            call.resolve();
+        });
     }
 
     @Override
