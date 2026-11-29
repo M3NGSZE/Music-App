@@ -292,6 +292,33 @@ public class NativeAudioPlayerPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void seekTo(PluginCall call) {
+
+        long position = call.getData().optLong("position", -1L);
+
+        if (position < 0) {
+            call.reject("A valid playback position is required.");
+            return;
+        }
+
+        mainHandler.post(() -> {
+
+            if (mediaController == null) {
+                call.reject("MediaController is not connected.");
+                return;
+            }
+
+            try {
+                mediaController.seekTo(position);
+                call.resolve();
+
+            } catch (Exception error) {
+                call.reject("Unable to seek playback position.", error);
+            }
+        });
+    }
+
+    @PluginMethod
     public void skipToNext(PluginCall call) {
         mainHandler.post(() -> {
             if (mediaController == null) {

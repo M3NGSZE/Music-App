@@ -12,6 +12,8 @@ interface NativeAudioPlayerPlugin {
     pause(): Promise<void>;
     resume(): Promise<void>;
 
+    seekTo(options: { position: number }): Promise<void>;
+
     addListener(
         eventName: "playbackCompleted",
         listener: () => void
@@ -95,6 +97,11 @@ export async function pauseNativeAudio(): Promise<void> {
 
 export async function resumeNativeAudio(): Promise<void> {
     await NativeAudioPlayer.resume();
+}
+
+export async function seekNativeAudio(position: number): Promise<void> {
+    await connectNativeAudioPlayer();
+    await NativeAudioPlayer.seekTo({ position });
 }
 
 export function addNativePlaybackCompletedListener(

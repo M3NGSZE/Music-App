@@ -11,6 +11,7 @@ import {
   playNativeAudio,
   pauseNativeAudio,
   resumeNativeAudio,
+  seekNativeAudio,
   setNativeQueue,
   addNativePlaybackCompletedListener,
   addNativePlaybackStateChangedListener,
@@ -33,6 +34,9 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
   const playNextRef = useRef<() => Promise<void>>(async () => {});
 
   const [isPlaying, setIsPlaying] = useState(false);
+
+  const [currentPosition, setCurrentPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
 
   const PLAYBACK_STORAGE_KEY = "music-player-last-track";
   const QUEUE_STORAGE_KEY = "music-player-queue";
@@ -218,6 +222,40 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
       console.error("Web resume failed:", error);
     }
   }, [currentTrack, play]);
+
+
+const seekTo = useCallback(async (position: number) => {
+  const target = Math.max(0, position);
+
+  if (engineRef.current === "native") {
+    if (Capacitor.getPlatform() !== "android") {
+      console.warn(
+        "Native seeking for iOS will be added with its Swift implementation.",
+      );
+      return;
+    }
+
+    try {
+      await seekNativeAudio(target);
+      setCurrentPosition(target);
+    } catch (error) {
+      console.error("Native seek failed:", error);
+    }
+
+    return;
+  }
+
+  const audio = audioRef.current;
+
+  if (!audio || !Number.isFinite(audio.duration)) return;
+
+  const durationMs = audio.duration * 1000;
+  const clampedPosition = Math.min(target, durationMs);
+
+  audio.currentTime = clampedPosition / 1000;
+  setCurrentPosition(clampedPosition);
+}, []);
+
 
   // Play a selected track and establish its queue
   const playQueue = useCallback(
@@ -512,6 +550,9 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
 
       setIsPlaying(state.isPlaying);
 
+      setCurrentPosition(state.position);
+      setDuration(state.duration > 0 ? state.duration : 0);
+
       if (state.uri) {
         const matchedIndex = queue.findIndex(
           (track) => track.source === state.uri,
@@ -547,6 +588,43 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
       }
     };
   }, [queue]);
+
+  // Synchronize Android native playback progress.
+  useEffect(() => {
+    if (
+      Capacitor.getPlatform() !== "android" ||
+      engineRef.current !== "native" ||
+      !isPlaying
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const syncProgress = async () => {
+      try {
+        const state = await getNativePlaybackState();
+
+        if (cancelled) return;
+
+        setCurrentPosition(state.position);
+        setDuration(state.duration > 0 ? state.duration : 0);
+      } catch (error) {
+        console.error("Failed to synchronize playback progress:", error);
+      }
+    };
+
+    void syncProgress();
+
+    const interval = window.setInterval(() => {
+      void syncProgress();
+    }, 500);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [isPlaying]);
 
   // Listen for native playback completion.
   useEffect(() => {
@@ -593,6 +671,9 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
         isPlaying,
         currentTrack,
         queue,
+        currentPosition,
+        duration,
+        seekTo,
         play,
         playQueue,
         playNext,
@@ -607,7 +688,21 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
         onPause={() => setIsPlaying(false)}
         onEnded={() => {
           setIsPlaying(false);
+          setCurrentPosition(0);
           void playNextRef.current();
+        }}
+        onTimeUpdate={(event) => {
+          setCurrentPosition(event.currentTarget.currentTime * 1000);
+        }}
+        onLoadedMetadata={(event) => {
+          const seconds = event.currentTarget.duration;
+
+          setDuration(Number.isFinite(seconds) ? seconds * 1000 : 0);
+        }}
+        onDurationChange={(event) => {
+          const seconds = event.currentTarget.duration;
+
+          setDuration(Number.isFinite(seconds) ? seconds * 1000 : 0);
         }}
         preload="metadata"
       />

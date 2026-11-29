@@ -6,6 +6,9 @@ export interface AudioPlayerContextType {
     currentTrack: MusicTrack | null;
     queue: MusicTrack[];
 
+    currentPosition: number;
+    duration: number;
+
     play: (source: Blob | string, track?: MusicTrack) => Promise<void>;
     playQueue: (tracks: MusicTrack[], index: number) => Promise<void>;
     playNext: () => Promise<void>;
@@ -13,6 +16,7 @@ export interface AudioPlayerContextType {
 
     pause: () => void;
     resume: () => Promise<void>;
+    seekTo: (position: number) => Promise<void>;
 }
 
 export const AudioPlayerContext =
