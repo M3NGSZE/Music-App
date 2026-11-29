@@ -5,6 +5,7 @@ import { SearchPage } from "../features/search/pages/SearchPage";
 import { LibraryPage } from "../features/library/pages/LibraryPage";
 import NotFoundPage from "../pages/NotFoundPage";
 import { SettingPage } from "../features/settings/pages/SettingPage";
+import NowPlayingPage from "../features/player/pages/NowPlayingPage";
 
 const router = createBrowserRouter([
     {
@@ -24,6 +25,10 @@ const router = createBrowserRouter([
                 element: <SearchPage/>,
             }
         ],
+    },
+    {
+        path: "now-playing",
+        element: <NowPlayingPage />,
     },
     {
         path: "settings",

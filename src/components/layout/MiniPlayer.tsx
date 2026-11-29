@@ -1,9 +1,12 @@
 import { FastForward, Pause, Rewind, Play } from "lucide-react";
 import { useAudioPlayer } from "../../context/useAudioPlayer";
+import { useNavigate } from "react-router";
 
 export default function MiniPlayer() {
   const { isPlaying, currentTrack, pause, resume, playNext, playPrevious } =
     useAudioPlayer();
+
+  const navigate = useNavigate();
 
   const handlePlayPause = async () => {
     try {
@@ -38,7 +41,10 @@ export default function MiniPlayer() {
   return (
     <div className="w-[90%] max-w-md">
       <div className="flex items-center rounded-2xl border border-white/15 bg-white/8 p-2 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
-        <div className="flex w-[70%] min-w-0 items-center gap-3">
+        <div
+          className="flex w-[70%] min-w-0 items-center gap-3 cursor-pointer"
+          onClick={() => navigate("/now-playing")}
+        >
           <img
             src={currentTrack?.coverUrl || "/assets/images/default-cover.png"}
             alt={currentTrack?.title || "Unknown track"}
