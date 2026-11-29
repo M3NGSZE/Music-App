@@ -39,8 +39,8 @@ export default function NowPlayingPage() {
     const displayTrack = currentTrack ?? (
         isPreview
             ? {
-                title: "Midnight Dreams",
-                artist: "Sample Artist",
+                title: "Get Away",
+                artist: "Mac Ayres",
                 coverUrl: "/assets/images/default-cover.png",
             }
             : null
