@@ -12,6 +12,8 @@ import {
     MicVocal,
     FastForward,
     Rewind,
+    Volume1,
+    Volume2,
 } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { useAudioPlayer } from "../../../context/useAudioPlayer";
@@ -90,45 +92,51 @@ export default function NowPlayingPage() {
             </header>
 
             {/* Album Artwork + Song Information */}
-<div className="flex flex-1 flex-col items-center justify-center">
+            <div 
+                className={`
+                    flex flex-1 flex-col items-center
+                    transition-all duration-700 ease-in-out
+                    ${isPlaying ? "justify-center" : "justify-start pt-6"}
+                `}
+            >
 
-    {/* Album Artwork */}
-    <div
-        className={`
-            w-full max-w-72 overflow-hidden rounded-2xl
-            shadow-2xl shadow-black/40
-            transition-all duration-700 ease-in-out
-            ${isPlaying
-                ? "scale-100 opacity-100"
-                : "scale-80 opacity-80"
-            }
-        `}
-    >
-        <img
-            src={displayTrack.coverUrl || "/assets/images/default-cover.png"}
-            alt={displayTrack.title}
-            className="aspect-square w-full object-cover"
-        />
-    </div>
+                {/* Album Artwork */}
+                <div
+                    className={`
+                        w-full max-w-72 overflow-hidden rounded-2xl
+                        shadow-2xl shadow-black/40
+                        transition-all duration-700 ease-in-out
+                        ${isPlaying
+                            ? "scale-100 opacity-100"
+                            : "scale-80 opacity-80"
+                        }
+                    `}
+                >
+                    <img
+                        src={displayTrack.coverUrl || "/assets/images/default-cover.png"}
+                        alt={displayTrack.title}
+                        className="aspect-square w-full object-cover"
+                    />
+                </div>
 
-    {/* Song Information */}
-    <div
-        className={`
-            w-full text-center
-            transition-all duration-700 ease-in-out
-            ${isPlaying ? "mt-8" : "mt-2"}
-        `}
-    >
-        <h1 className="truncate text-2xl font-bold">
-            {displayTrack.title}
-        </h1>
+                {/* Song Information */}
+                <div
+                    className={`
+                        w-full text-center
+                        transition-all duration-700 ease-in-out
+                        ${isPlaying ? "mt-8" : "mt-2"}
+                    `}
+                >
+                    <h1 className="truncate text-2xl font-bold">
+                        {displayTrack.title}
+                    </h1>
 
-        <p className="mt-1 truncate text-base text-white/50">
-            {displayTrack.artist}
-        </p>
-    </div>
+                    <p className="mt-1 truncate text-base text-white/50">
+                        {displayTrack.artist}
+                    </p>
+                </div>
 
-</div>
+            </div>
 
             <div className="flex items-center justify-between py-3">
                 <button
@@ -159,7 +167,7 @@ export default function NowPlayingPage() {
                     value={Math.min(displayPosition, displayDuration || 1)}
                     disabled={isPreview || displayDuration <= 0}
                     onChange={(event) => void seekTo(Number(event.target.value))}
-                    className="w-full accent-violet-500"
+                    className="w-full h-1.5 accent-violet-500 mb-2"
                 />
 
                 <div className="flex justify-between text-xs tabular-nums text-white/50">
@@ -217,6 +225,19 @@ export default function NowPlayingPage() {
                         <Repeat size={20} />
                     </button>
                 </div>
+            </div>
+            <div className="flex items-center justify-between mt-10 gap-3">
+                <Volume1 size={20} />
+                <input
+                    type="range"
+                    min={0}
+                    max={displayDuration || 1}
+                    value={Math.min(displayPosition, displayDuration || 1)}
+                    disabled={isPreview || displayDuration <= 0}
+                    onChange={(event) => void seekTo(Number(event.target.value))}
+                    className="w-full accent-violet-500mx-auto block h-1 cursor-pointer accent-violet-500"
+                />
+                <Volume2 size={20} />
             </div>
         </div>
     );
