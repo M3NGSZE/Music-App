@@ -11,9 +11,12 @@ import {
   playNativeAudio,
   pauseNativeAudio,
   resumeNativeAudio,
+  setNativeQueue,
   addNativePlaybackCompletedListener,
   addNativePlaybackStateChangedListener,
   getNativePlaybackState,
+  skipNativeToNext,
+  skipNativeToPrevious,
 } from "../services/nativeAudioPlayerService";
 import type { MusicTrack } from "../types/MusicTrack";
 
@@ -193,13 +196,64 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
       setQueue(tracks);
       setCurrentIndex(index);
 
+      const platform = Capacitor.getPlatform();
+
+      if (
+        platform === "android" &&
+        selectedTrack.source.startsWith("content://")
+      ) {
+        try {
+          engineRef.current = "native";
+
+          const audio = audioRef.current;
+          audio?.pause();
+          audio?.removeAttribute("src");
+          audio?.load();
+
+          releaseObjectUrl();
+
+          await setNativeQueue(
+            tracks.map((track) => ({
+              id: track.id,
+              title: track.title,
+              artist: track.artist,
+              album: track.album,
+              source: track.source,
+            })),
+            index,
+          );
+
+          setCurrentTrack(selectedTrack);
+          setIsPlaying(true);
+        } catch (error) {
+          engineRef.current = null;
+          setIsPlaying(false);
+          console.error("Failed to start native queue:", error);
+        }
+
+        return;
+      }
+
       await play(selectedTrack.source, selectedTrack);
     },
-    [play],
+    [play, releaseObjectUrl],
   );
 
   // Play the next track
   const playNext = useCallback(async () => {
+    if (
+      Capacitor.getPlatform() === "android" &&
+      engineRef.current === "native"
+    ) {
+      try {
+        await skipNativeToNext();
+      } catch (error) {
+        console.error("Native skip to next failed:", error);
+      }
+
+      return;
+    }
+
     const nextIndex = currentIndex + 1;
 
     if (nextIndex >= queue.length) return;
@@ -217,6 +271,19 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
 
   // Play the previous track
   const playPrevious = useCallback(async () => {
+    if (
+      Capacitor.getPlatform() === "android" &&
+      engineRef.current === "native"
+    ) {
+      try {
+        await skipNativeToPrevious();
+      } catch (error) {
+        console.error("Native skip to previous failed:", error);
+      }
+
+      return;
+    }
+
     const previousIndex = currentIndex - 1;
 
     if (previousIndex < 0) return;
@@ -330,6 +397,17 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
     addNativePlaybackStateChangedListener((state) => {
       setIsPlaying(state.isPlaying);
 
+      if (state.uri) {
+        const matchedIndex = queue.findIndex(
+          (track) => track.source === state.uri,
+        );
+
+        if (matchedIndex !== -1) {
+          setCurrentIndex(matchedIndex);
+          setCurrentTrack(queue[matchedIndex]);
+        }
+      }
+
       console.log("Native playback state changed:", state);
     })
       .then((handle) => {
@@ -353,9 +431,9 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
         void listener.remove();
       }
     };
-  }, []);
+  }, [queue]);
 
-  // Listen for native playback completion
+  // Listen for native playback completion.
   useEffect(() => {
     let listener: { remove: () => Promise<void> } | undefined;
     let cancelled = false;
@@ -364,7 +442,12 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
       console.log("Native playback completed");
 
       setIsPlaying(false);
-      void playNextRef.current();
+
+      // Android ExoPlayer manages its own queue.
+      // React should not advance it again.
+      if (Capacitor.getPlatform() !== "android") {
+        void playNextRef.current();
+      }
     })
       .then((handle) => {
         if (cancelled) {

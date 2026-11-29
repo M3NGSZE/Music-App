@@ -5,7 +5,14 @@ import android.net.Uri;
 import android.content.ComponentName;
 import android.os.Looper;
 import android.os.Handler;
+import java.util.ArrayList;
+import java.util.List;
 
+import com.getcapacitor.JSArray;
+import org.json.JSONObject;
+
+import androidx.annotation.Nullable;
+import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.session.MediaController;
@@ -30,7 +37,6 @@ public class NativeAudioPlayerPlugin extends Plugin {
     private final Handler mainHandler =
             new Handler(Looper.getMainLooper());
 
-
     private final Player.Listener playbackListener =
             new Player.Listener() {
 
@@ -46,6 +52,14 @@ public class NativeAudioPlayerPlugin extends Plugin {
 
                 @Override
                 public void onIsPlayingChanged(boolean isPlaying) {
+                    notifyPlaybackStateChanged();
+                }
+
+                @Override
+                public void onMediaItemTransition(
+                        @Nullable MediaItem mediaItem,
+                        int reason
+                ) {
                     notifyPlaybackStateChanged();
                 }
             };
@@ -166,6 +180,81 @@ public class NativeAudioPlayerPlugin extends Plugin {
         });
     }
 
+
+    @PluginMethod
+    public void setQueue(PluginCall call) {
+
+        JSArray tracks = call.getArray("tracks");
+        int startIndex = call.getData().optInt("startIndex", 0);
+
+        if (tracks == null || tracks.length() == 0) {
+            call.reject("Playback queue cannot be empty.");
+            return;
+        }
+
+        mainHandler.post(() -> {
+
+            if (mediaController == null) {
+                call.reject("MediaController is not connected.");
+                return;
+            }
+
+            try {
+                List<MediaItem> mediaItems = new ArrayList<>();
+
+                for (int i = 0; i < tracks.length(); i++) {
+
+                    JSONObject track = tracks.getJSONObject(i);
+
+                    String uri = track.optString("source", "");
+
+                    if (uri.isEmpty()) {
+                        continue;
+                    }
+
+                    MediaMetadata metadata =
+                            new MediaMetadata.Builder()
+                                    .setTitle(track.optString("title", "Unknown"))
+                                    .setArtist(track.optString("artist", "Unknown"))
+                                    .setAlbumTitle(track.optString("album", "Unknown"))
+                                    .build();
+
+                    MediaItem item = new MediaItem.Builder()
+                            .setMediaId(track.optString("id", uri))
+                            .setUri(Uri.parse(uri))
+                            .setMediaMetadata(metadata)
+                            .build();
+
+                    mediaItems.add(item);
+                }
+
+                if (mediaItems.isEmpty()) {
+                    call.reject("No valid tracks in playback queue.");
+                    return;
+                }
+
+                int selectedIndex = Math.max(
+                        0,
+                        Math.min(startIndex, mediaItems.size() - 1)
+                );
+
+                mediaController.setMediaItems(
+                        mediaItems,
+                        selectedIndex,
+                        0L
+                );
+
+                mediaController.prepare();
+                mediaController.play();
+
+                call.resolve();
+
+            } catch (Exception error) {
+                call.reject("Unable to set playback queue.", error);
+            }
+        });
+    }
+
     @PluginMethod
     public void pause(PluginCall call) {
 
@@ -192,6 +281,38 @@ public class NativeAudioPlayerPlugin extends Plugin {
             }
 
             mediaController.play();
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void skipToNext(PluginCall call) {
+        mainHandler.post(() -> {
+            if (mediaController == null) {
+                call.reject("MediaController is not connected.");
+                return;
+            }
+
+            if (mediaController.hasNextMediaItem()) {
+                mediaController.seekToNext();
+            }
+
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void skipToPrevious(PluginCall call) {
+        mainHandler.post(() -> {
+            if (mediaController == null) {
+                call.reject("MediaController is not connected.");
+                return;
+            }
+
+            if (mediaController.hasPreviousMediaItem()) {
+                mediaController.seekToPrevious();
+            }
+
             call.resolve();
         });
     }

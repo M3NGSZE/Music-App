@@ -21,8 +21,23 @@ interface NativeAudioPlayerPlugin {
         eventName: "playbackStateChanged",
         listener: (state: NativePlaybackState) => void
     ): Promise<PluginListenerHandle>;
-    
+
+    setQueue(options: {
+        tracks: {
+            id: string;
+            title: string;
+            artist: string;
+            album: string;
+            source: string;
+        }[];
+        startIndex: number;
+    }): Promise<void>;
+
     getPlaybackState(): Promise<NativePlaybackState>;
+
+    skipToNext(): Promise<void>;
+    
+    skipToPrevious(): Promise<void>;
 }
 export interface NativePlaybackState {
     isPlaying: boolean;
@@ -38,6 +53,32 @@ const NativeAudioPlayer =
 export async function playNativeAudio(uri: string): Promise<void> {
     await connectNativeAudioPlayer();
     await NativeAudioPlayer.play({ uri });
+}
+
+export async function setNativeQueue(
+    tracks: {
+        id: string;
+        title: string;
+        artist: string;
+        album: string;
+        source: string;
+    }[],
+    startIndex: number
+): Promise<void> {
+    await connectNativeAudioPlayer();
+
+    await NativeAudioPlayer.setQueue({
+        tracks,
+        startIndex,
+    });
+}
+
+export async function skipNativeToNext(): Promise<void> {
+    await NativeAudioPlayer.skipToNext();
+}
+
+export async function skipNativeToPrevious(): Promise<void> {
+    await NativeAudioPlayer.skipToPrevious();
 }
 
 export async function pauseNativeAudio(): Promise<void> {
