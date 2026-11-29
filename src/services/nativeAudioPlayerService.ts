@@ -16,6 +16,15 @@ interface NativeAudioPlayerPlugin {
         eventName: "playbackCompleted",
         listener: () => void
     ): Promise<PluginListenerHandle>;
+
+    getPlaybackState(): Promise<NativePlaybackState>;
+}
+export interface NativePlaybackState {
+    isPlaying: boolean;
+    uri: string | null;
+    position: number;
+    duration: number;
+    playbackState: number;
 }
 
 const NativeAudioPlayer =
@@ -46,4 +55,9 @@ export async function connectNativeAudioPlayer(): Promise<void> {
     }
 
     await NativeAudioPlayer.connect();
+}
+
+export async function getNativePlaybackState(): Promise<NativePlaybackState> {
+    await connectNativeAudioPlayer();
+    return NativeAudioPlayer.getPlaybackState();
 }

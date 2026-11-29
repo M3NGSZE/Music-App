@@ -12,6 +12,7 @@ import {
   pauseNativeAudio,
   resumeNativeAudio,
   addNativePlaybackCompletedListener,
+  getNativePlaybackState,
 } from "../services/nativeAudioPlayerService";
 import type { MusicTrack } from "../types/MusicTrack";
 
@@ -263,6 +264,58 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
       console.error("Failed to save last played track:", error);
     }
   }, [currentTrack]);
+
+  // Restore Android native playback state when React starts.
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "android") {
+      return;
+    }
+
+    let cancelled = false;
+
+    const restorePlaybackState = async () => {
+      try {
+        const state = await getNativePlaybackState();
+
+        if (cancelled) return;
+
+        // No track is currently loaded in the native player.
+        if (!state.uri) {
+          engineRef.current = null;
+          setIsPlaying(false);
+          return;
+        }
+
+        // Native Android player is the source of truth.
+        engineRef.current = "native";
+        setIsPlaying(state.isPlaying);
+
+        // Restore track metadata only when the URI matches.
+        setCurrentTrack((savedTrack) => {
+          if (savedTrack?.source === state.uri) {
+            return savedTrack;
+          }
+
+          console.warn("Native playback track does not match saved track.", {
+            nativeUri: state.uri,
+            savedTrack: savedTrack,
+          });
+
+          return null;
+        });
+
+        console.log("Native playback state restored:", state);
+      } catch (error) {
+        console.error("Failed to restore native playback state:", error);
+      }
+    };
+
+    void restorePlaybackState();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Listen for native playback completion
   useEffect(() => {

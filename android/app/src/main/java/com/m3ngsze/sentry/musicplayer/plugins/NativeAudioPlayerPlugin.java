@@ -18,6 +18,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.m3ngsze.sentry.musicplayer.playback.MusicPlaybackService;
 import androidx.core.content.ContextCompat;
+import androidx.media3.common.C;
 
 @CapacitorPlugin(name = "NativeAudioPlayer")
 public class NativeAudioPlayerPlugin extends Plugin {
@@ -154,6 +155,47 @@ public class NativeAudioPlayerPlugin extends Plugin {
 
             mediaController.play();
             call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void getPlaybackState(PluginCall call) {
+
+        mainHandler.post(() -> {
+
+            if (mediaController == null) {
+                call.reject("MediaController is not connected.");
+                return;
+            }
+
+            try {
+                JSObject result = new JSObject();
+
+                MediaItem currentItem = mediaController.getCurrentMediaItem();
+
+                String uri = null;
+
+                if (currentItem != null &&
+                        currentItem.localConfiguration != null) {
+                    uri = currentItem.localConfiguration.uri.toString();
+                }
+
+                long duration = mediaController.getDuration();
+
+                result.put("isPlaying", mediaController.isPlaying());
+                result.put("uri", uri);
+                result.put("position", mediaController.getCurrentPosition());
+                result.put(
+                        "duration",
+                        duration == C.TIME_UNSET ? -1 : duration
+                );
+                result.put("playbackState", mediaController.getPlaybackState());
+
+                call.resolve(result);
+
+            } catch (Exception error) {
+                call.reject("Unable to retrieve playback state.", error);
+            }
         });
     }
 
