@@ -4,11 +4,14 @@ import {
     ArrowDown,
     Heart,
     Shuffle,
-    SkipBack,
-    SkipForward,
     Play,
     Pause,
     Repeat,
+    MoreVertical,
+    Plus,
+    MicVocal,
+    FastForward,
+    Rewind,
 } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { useAudioPlayer } from "../../../context/useAudioPlayer";
@@ -57,7 +60,7 @@ export default function NowPlayingPage() {
     };
 
     return (
-        <div className="fixed inset-0 z-[100] flex flex-col bg-app-bg px-6 pt-12 pb-10 text-white">
+        <div className="fixed inset-0 z-100 flex flex-col bg-app-bg px-6 pt-12 pb-10 text-white">
 
             {/* Header */}
             <header className="flex items-center justify-between">
@@ -82,38 +85,73 @@ export default function NowPlayingPage() {
                     aria-label="Favorite"
                     className="rounded-full p-2 hover:bg-white/10"
                 >
-                    <Heart size={22} />
+                    <MoreVertical size={21} />
                 </button>
             </header>
 
-            {/* Album Artwork */}
-            <div className="flex flex-1 flex-col items-center justify-center">
-                <div className="w-full max-w-85 overflow-hidden rounded-2xl shadow-2xl shadow-black/40">
-                    <img
-                        src={displayTrack.coverUrl || "/assets/images/default-cover.png"}
-                        alt={displayTrack.title}
-                        className="aspect-square w-full object-cover"
-                    />
-                </div>
+            {/* Album Artwork + Song Information */}
+<div className="flex flex-1 flex-col items-center justify-center">
 
-                {/* Song Information */}
-                <div className="mt-9 flex w-full max-w-85 items-center justify-between gap-4">
-                    <div className="min-w-0">
-                        <h1 className="truncate text-2xl font-bold">
-                            {displayTrack.title}
-                        </h1>
+    {/* Album Artwork */}
+    <div
+        className={`
+            w-full max-w-72 overflow-hidden rounded-2xl
+            shadow-2xl shadow-black/40
+            transition-all duration-700 ease-in-out
+            ${isPlaying
+                ? "scale-100 opacity-100"
+                : "scale-80 opacity-80"
+            }
+        `}
+    >
+        <img
+            src={displayTrack.coverUrl || "/assets/images/default-cover.png"}
+            alt={displayTrack.title}
+            className="aspect-square w-full object-cover"
+        />
+    </div>
 
-                        <p className="mt-1 truncate text-base text-white/50">
-                            {displayTrack.artist}
-                        </p>
-                    </div>
+    {/* Song Information */}
+    <div
+        className={`
+            w-full text-center
+            transition-all duration-700 ease-in-out
+            ${isPlaying ? "mt-8" : "mt-2"}
+        `}
+    >
+        <h1 className="truncate text-2xl font-bold">
+            {displayTrack.title}
+        </h1>
 
+        <p className="mt-1 truncate text-base text-white/50">
+            {displayTrack.artist}
+        </p>
+    </div>
+
+</div>
+
+            <div className="flex items-center justify-between py-3">
+                <button
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                    <MicVocal size={24} className="shrink-0 text-white/50" />
+                </button>
+
+                <button
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+                >
                     <Heart size={24} className="shrink-0 text-white/50" />
-                </div>
+                </button>
+
+                <button
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                    <Plus size={24} className="shrink-0 text-white/50" />
+                </button>
             </div>
 
             {/* Playback Progress */}
-            <div className="mx-auto w-full max-w-[340px]">
+            <div className="mx-auto w-full max-w-85">
                 <input
                     type="range"
                     min={0}
@@ -144,17 +182,17 @@ export default function NowPlayingPage() {
                     <button
                         disabled={isPreview}
                         onClick={() => void playPrevious()}
-                        aria-label="Previous"
-                        className="disabled:opacity-30"
+                        aria-label="Previous Track"
+                        className="text-white/70 transition hover:text-white disabled:opacity-30"
                     >
-                        <SkipBack size={30} fill="currentColor" />
+                        <Rewind size={30} fill="currentColor" />
                     </button>
 
                     <button
                         disabled={isPreview}
                         onClick={() => void (isPlaying ? pause() : resume())}
                         aria-label={isPlaying ? "Pause" : "Play"}
-                        className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-black disabled:opacity-50"
+                        className="text-white transition hover:scale-110 disabled:opacity-30"
                     >
                         {isPlaying
                             ? <Pause size={28} fill="currentColor" />
@@ -165,10 +203,10 @@ export default function NowPlayingPage() {
                     <button
                         disabled={isPreview}
                         onClick={() => void playNext()}
-                        aria-label="Next"
-                        className="disabled:opacity-30"
+                        aria-label="Next track"
+                        className="text-white/70 transition hover:text-white disabled:opacity-30"
                     >
-                        <SkipForward size={30} fill="currentColor" />
+                        <FastForward size={30} fill="currentColor" />
                     </button>
 
                     <button
