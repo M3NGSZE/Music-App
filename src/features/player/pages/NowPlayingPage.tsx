@@ -12,8 +12,8 @@ import {
     MicVocal,
     FastForward,
     Rewind,
-    Volume1,
-    Volume2,
+    // Volume1,
+    // Volume2,
 } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { useAudioPlayer } from "../../../context/useAudioPlayer";
@@ -226,7 +226,7 @@ export default function NowPlayingPage() {
                     </button>
                 </div>
             </div>
-            <div className="flex items-center justify-between mt-10 gap-3">
+            {/* <div className="flex items-center justify-between mt-10 gap-3">
                 <Volume1 size={20} />
                 <input
                     type="range"
@@ -238,7 +238,7 @@ export default function NowPlayingPage() {
                     className="w-full accent-violet-500mx-auto block h-1 cursor-pointer accent-violet-500"
                 />
                 <Volume2 size={20} />
-            </div>
+            </div> */}
         </div>
     );
 }
