@@ -1,6 +1,7 @@
 import { FastForward, Pause, Rewind, Play } from "lucide-react";
 import { useAudioPlayer } from "../../context/useAudioPlayer";
 import { useNavigate } from "react-router";
+import { Capacitor } from "@capacitor/core";
 
 export default function MiniPlayer() {
   const { isPlaying, currentTrack, pause, resume, playNext, playPrevious } =
@@ -8,7 +9,22 @@ export default function MiniPlayer() {
 
   const navigate = useNavigate();
 
+  // Browser-only sample track for UI development.
+  const isPreview = !currentTrack && Capacitor.getPlatform() === "web";
+
+  const displayTrack =
+    currentTrack ??
+    (isPreview
+      ? {
+          title: "Midnight Dreams",
+          artist: "Sample Artist",
+          coverUrl: "/assets/images/default-cover.png",
+        }
+      : null);
+
   const handlePlayPause = async () => {
+    if (isPreview) return;
+
     try {
       if (isPlaying) {
         pause();
@@ -21,6 +37,8 @@ export default function MiniPlayer() {
   };
 
   const handleNext = async () => {
+    if (isPreview) return;
+
     try {
       await playNext();
     } catch (error) {
@@ -29,6 +47,8 @@ export default function MiniPlayer() {
   };
 
   const handlePrevious = async () => {
+    if (isPreview) return;
+
     try {
       await playPrevious();
     } catch (error) {
@@ -36,18 +56,20 @@ export default function MiniPlayer() {
     }
   };
 
-  if (!currentTrack) return null;
+  if (!displayTrack) return null;
 
   return (
     <div className="w-[90%] max-w-md">
       <div className="flex items-center rounded-2xl border border-white/15 bg-white/8 p-2 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
-        <div
-          className="flex w-[70%] min-w-0 items-center gap-3 cursor-pointer"
+        {/* Song information navigates to Now Playing */}
+        <button
+          type="button"
+          className="flex w-[70%] min-w-0 items-center gap-3 text-left"
           onClick={() => navigate("/now-playing")}
         >
           <img
-            src={currentTrack?.coverUrl || "/assets/images/default-cover.png"}
-            alt={currentTrack?.title || "Unknown track"}
+            src={displayTrack.coverUrl || "/assets/images/default-cover.png"}
+            alt={displayTrack.title}
             onError={(event) => {
               event.currentTarget.onerror = null;
               event.currentTarget.src = "/assets/images/default-cover.png";
@@ -57,27 +79,30 @@ export default function MiniPlayer() {
 
           <div className="flex min-w-0 flex-col justify-center">
             <p className="truncate text-sm font-semibold text-white">
-              {currentTrack.title}
+              {displayTrack.title}
             </p>
 
             <p className="truncate text-xs text-white/50">
-              {currentTrack.artist}
+              {displayTrack.artist}
             </p>
           </div>
-        </div>
+        </button>
 
+        {/* Playback controls */}
         <div className="flex w-[30%] items-center justify-center gap-2">
           <button
             onClick={handlePrevious}
-            className="text-white/70 transition hover:text-white"
+            disabled={isPreview}
+            className="text-white/70 transition hover:text-white disabled:opacity-30"
             aria-label="Previous track"
           >
             <Rewind size={20} />
           </button>
 
           <button
-            className="text-white transition hover:scale-110"
+            className="text-white transition hover:scale-110 disabled:opacity-30"
             onClick={handlePlayPause}
+            disabled={isPreview}
             aria-label={isPlaying ? "Pause" : "Play"}
           >
             {isPlaying ? <Pause size={22} /> : <Play size={22} />}
@@ -85,7 +110,8 @@ export default function MiniPlayer() {
 
           <button
             onClick={handleNext}
-            className="text-white/70 transition hover:text-white"
+            disabled={isPreview}
+            className="text-white/70 transition hover:text-white disabled:opacity-30"
             aria-label="Next track"
           >
             <FastForward size={20} />
