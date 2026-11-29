@@ -31,6 +31,8 @@ interface NativeAudioPlayerPlugin {
             source: string;
         }[];
         startIndex: number;
+        autoPlay?: boolean;
+        position?: number;
     }): Promise<void>;
 
     getPlaybackState(): Promise<NativePlaybackState>;
@@ -63,13 +65,19 @@ export async function setNativeQueue(
         album: string;
         source: string;
     }[],
-    startIndex: number
+    startIndex: number,
+    options?: {
+        autoPlay?: boolean;
+        position?: number;
+    }
 ): Promise<void> {
     await connectNativeAudioPlayer();
 
     await NativeAudioPlayer.setQueue({
         tracks,
         startIndex,
+        autoPlay: options?.autoPlay,
+        position: options?.position,
     });
 }
 

@@ -35,6 +35,8 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
   const [isPlaying, setIsPlaying] = useState(false);
 
   const PLAYBACK_STORAGE_KEY = "music-player-last-track";
+  const QUEUE_STORAGE_KEY = "music-player-queue";
+  const QUEUE_INDEX_STORAGE_KEY = "music-player-queue-index";
 
   const [currentTrack, setCurrentTrack] = useState<MusicTrack | null>(() => {
     try {
@@ -46,8 +48,39 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
     }
   });
 
-  const [queue, setQueue] = useState<MusicTrack[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(-1);
+  const [queue, setQueue] = useState<MusicTrack[]>(() => {
+    if (Capacitor.getPlatform() !== "android") {
+      return [];
+    }
+
+    try {
+      const savedQueue = localStorage.getItem(QUEUE_STORAGE_KEY);
+
+      if (!savedQueue) return [];
+
+      const parsedQueue = JSON.parse(savedQueue);
+
+      return Array.isArray(parsedQueue) ? parsedQueue : [];
+    } catch (error) {
+      console.error("Failed to restore playback queue:", error);
+      return [];
+    }
+  });
+
+  const [currentIndex, setCurrentIndex] = useState<number>(() => {
+    if (Capacitor.getPlatform() !== "android") {
+      return -1;
+    }
+
+    try {
+      const savedIndex = localStorage.getItem(QUEUE_INDEX_STORAGE_KEY);
+
+      return savedIndex !== null ? Number(savedIndex) : -1;
+    } catch (error) {
+      console.error("Failed to restore queue index:", error);
+      return -1;
+    }
+  });
 
   // Release previously created Blob URLs
   const releaseObjectUrl = useCallback(() => {
@@ -333,6 +366,26 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
     }
   }, [currentTrack]);
 
+  // Save Android playback queue and current index.
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "android") {
+      return;
+    }
+
+    try {
+      if (
+        queue.length > 0 &&
+        queue.every((track) => track.source.startsWith("content://"))
+      ) {
+        localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(queue));
+
+        localStorage.setItem(QUEUE_INDEX_STORAGE_KEY, String(currentIndex));
+      }
+    } catch (error) {
+      console.error("Failed to save playback queue:", error);
+    }
+  }, [queue, currentIndex]);
+
   // Restore Android native playback state when React starts.
   useEffect(() => {
     if (Capacitor.getPlatform() !== "android") {
@@ -347,30 +400,90 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
 
         if (cancelled) return;
 
-        // No track is currently loaded in the native player.
+        // Native player has no track loaded.
         if (!state.uri) {
+          // Restore the saved queue into ExoPlayer without autoplay.
+          if (queue.length > 0) {
+            const savedTrackIndex = queue.findIndex(
+              (track) => track.source === currentTrack?.source,
+            );
+
+            const restoredIndex =
+              savedTrackIndex !== -1
+                ? savedTrackIndex
+                : Math.max(0, Math.min(currentIndex, queue.length - 1));
+
+            const selectedTrack = queue[restoredIndex];
+
+            if (!selectedTrack) {
+              engineRef.current = null;
+              setIsPlaying(false);
+              return;
+            }
+
+            await setNativeQueue(
+              queue.map((track) => ({
+                id: track.id,
+                title: track.title,
+                artist: track.artist,
+                album: track.album,
+                source: track.source,
+              })),
+              restoredIndex,
+              {
+                autoPlay: false,
+                position: 0,
+              },
+            );
+
+            if (cancelled) return;
+
+            engineRef.current = "native";
+            setCurrentIndex(restoredIndex);
+            setCurrentTrack(selectedTrack);
+            setIsPlaying(false);
+
+            console.log("Native queue restored without autoplay:", {
+              selectedTrack,
+              restoredIndex,
+              queueLength: queue.length,
+            });
+
+            return;
+          }
+
           engineRef.current = null;
           setIsPlaying(false);
+
+          console.log("No saved native queue to restore.");
           return;
         }
 
-        // Native Android player is the source of truth.
+        // Native Android player already has a track.
         engineRef.current = "native";
         setIsPlaying(state.isPlaying);
 
-        // Restore track metadata only when the URI matches.
-        setCurrentTrack((savedTrack) => {
-          if (savedTrack?.source === state.uri) {
-            return savedTrack;
-          }
+        const restoredIndex = queue.findIndex(
+          (track) => track.source === state.uri,
+        );
 
-          console.warn("Native playback track does not match saved track.", {
-            nativeUri: state.uri,
-            savedTrack: savedTrack,
+        if (restoredIndex !== -1) {
+          setCurrentIndex(restoredIndex);
+          setCurrentTrack(queue[restoredIndex]);
+        } else {
+          setCurrentTrack((savedTrack) => {
+            if (savedTrack?.source === state.uri) {
+              return savedTrack;
+            }
+
+            console.warn("Native playback track does not match saved queue.", {
+              nativeUri: state.uri,
+              savedTrack,
+            });
+
+            return null;
           });
-
-          return null;
-        });
+        }
 
         console.log("Native playback state restored:", state);
       } catch (error) {
@@ -383,7 +496,7 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [queue, currentIndex, currentTrack]);
 
   // Listen for native playback state changes.
   useEffect(() => {
@@ -395,6 +508,8 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
     let cancelled = false;
 
     addNativePlaybackStateChangedListener((state) => {
+      if (cancelled) return;
+
       setIsPlaying(state.isPlaying);
 
       if (state.uri) {

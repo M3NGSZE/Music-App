@@ -186,6 +186,8 @@ public class NativeAudioPlayerPlugin extends Plugin {
 
         JSArray tracks = call.getArray("tracks");
         int startIndex = call.getData().optInt("startIndex", 0);
+        long position = call.getData().optLong("position", 0L);
+        boolean autoPlay = call.getData().optBoolean("autoPlay", true);
 
         if (tracks == null || tracks.length() == 0) {
             call.reject("Playback queue cannot be empty.");
@@ -212,12 +214,11 @@ public class NativeAudioPlayerPlugin extends Plugin {
                         continue;
                     }
 
-                    MediaMetadata metadata =
-                            new MediaMetadata.Builder()
-                                    .setTitle(track.optString("title", "Unknown"))
-                                    .setArtist(track.optString("artist", "Unknown"))
-                                    .setAlbumTitle(track.optString("album", "Unknown"))
-                                    .build();
+                    MediaMetadata metadata = new MediaMetadata.Builder()
+                            .setTitle(track.optString("title", "Unknown"))
+                            .setArtist(track.optString("artist", "Unknown"))
+                            .setAlbumTitle(track.optString("album", "Unknown"))
+                            .build();
 
                     MediaItem item = new MediaItem.Builder()
                             .setMediaId(track.optString("id", uri))
@@ -241,11 +242,16 @@ public class NativeAudioPlayerPlugin extends Plugin {
                 mediaController.setMediaItems(
                         mediaItems,
                         selectedIndex,
-                        0L
+                        Math.max(0L, position)
                 );
 
                 mediaController.prepare();
-                mediaController.play();
+
+                if (autoPlay) {
+                    mediaController.play();
+                } else {
+                    mediaController.pause();
+                }
 
                 call.resolve();
 
