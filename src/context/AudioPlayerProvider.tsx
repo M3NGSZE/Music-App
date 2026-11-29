@@ -12,6 +12,7 @@ import {
   pauseNativeAudio,
   resumeNativeAudio,
   addNativePlaybackCompletedListener,
+  addNativePlaybackStateChangedListener,
   getNativePlaybackState,
 } from "../services/nativeAudioPlayerService";
 import type { MusicTrack } from "../types/MusicTrack";
@@ -314,6 +315,43 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
 
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  // Listen for native playback state changes.
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "android") {
+      return;
+    }
+
+    let listener: { remove: () => Promise<void> } | undefined;
+    let cancelled = false;
+
+    addNativePlaybackStateChangedListener((state) => {
+      setIsPlaying(state.isPlaying);
+
+      console.log("Native playback state changed:", state);
+    })
+      .then((handle) => {
+        if (cancelled) {
+          void handle.remove();
+        } else {
+          listener = handle;
+        }
+      })
+      .catch((error) => {
+        console.error(
+          "Failed to register native playback state listener:",
+          error,
+        );
+      });
+
+    return () => {
+      cancelled = true;
+
+      if (listener) {
+        void listener.remove();
+      }
     };
   }, []);
 

@@ -30,6 +30,7 @@ public class NativeAudioPlayerPlugin extends Plugin {
     private final Handler mainHandler =
             new Handler(Looper.getMainLooper());
 
+
     private final Player.Listener playbackListener =
             new Player.Listener() {
 
@@ -39,8 +40,45 @@ public class NativeAudioPlayerPlugin extends Plugin {
                     if (playbackState == Player.STATE_ENDED) {
                         notifyListeners("playbackCompleted", new JSObject());
                     }
+
+                    notifyPlaybackStateChanged();
+                }
+
+                @Override
+                public void onIsPlayingChanged(boolean isPlaying) {
+                    notifyPlaybackStateChanged();
                 }
             };
+
+    private void notifyPlaybackStateChanged() {
+
+        if (mediaController == null) return;
+
+        JSObject result = new JSObject();
+
+        MediaItem currentItem = mediaController.getCurrentMediaItem();
+
+        String uri = null;
+
+        if (currentItem != null &&
+                currentItem.localConfiguration != null) {
+            uri = currentItem.localConfiguration.uri.toString();
+        }
+
+        long duration = mediaController.getDuration();
+
+        result.put("isPlaying", mediaController.isPlaying());
+        result.put("uri", uri);
+        result.put("position", mediaController.getCurrentPosition());
+        result.put(
+                "duration",
+                duration == C.TIME_UNSET ? -1 : duration
+        );
+        result.put("playbackState", mediaController.getPlaybackState());
+
+        notifyListeners("playbackStateChanged", result);
+    }
+
 
     @PluginMethod
     public void connect(PluginCall call) {
