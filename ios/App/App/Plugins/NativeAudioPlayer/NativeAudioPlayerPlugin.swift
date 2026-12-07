@@ -2,6 +2,7 @@
 import Foundation
 import AVFoundation
 import Capacitor
+import MediaPlayer
 
 @objc(NativeAudioPlayerPlugin)
 public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
@@ -26,6 +27,10 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
             return
         }
 
+        let title = call.getString("title") ?? "Unknown Title"
+        let artist = call.getString("artist") ?? "Unknown Artist"
+        let album = call.getString("album") ?? "Unknown Album"
+
         do {
             try AVAudioSession.sharedInstance().setCategory(
                 .playback,
@@ -47,6 +52,14 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
             }
 
             audioPlayer = player
+
+            updateNowPlaying(
+                title: title,
+                artist: artist,
+                album: album,
+                duration: player.duration
+            )
+
             call.resolve()
 
         } catch {
@@ -56,6 +69,9 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
 
     @objc func pause(_ call: CAPPluginCall) {
         audioPlayer?.pause()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo?[
+            MPNowPlayingInfoPropertyPlaybackRate
+        ] = 0.0
         call.resolve()
     }
 
@@ -81,5 +97,21 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
         guard flag else { return }
 
         notifyListeners("playbackCompleted", data: [:])
+    }
+
+    private func updateNowPlaying(
+        title: String,
+        artist: String,
+        album: String,
+        duration: TimeInterval
+    ) {
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyArtist: artist,
+            MPMediaItemPropertyAlbumTitle: album,
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: 0,
+            MPNowPlayingInfoPropertyPlaybackRate: 1.0
+        ]
     }
 }

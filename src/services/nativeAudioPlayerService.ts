@@ -8,7 +8,13 @@ import {
 interface NativeAudioPlayerPlugin {
     connect(): Promise<void>;
 
-    play(options: { uri: string }): Promise<void>;
+    play(options: {
+        uri: string;
+        title: string;
+        artist: string;
+        album: string;
+        artworkUrl?: string;
+    }): Promise<void>;
     pause(): Promise<void>;
     resume(): Promise<void>;
 
@@ -54,9 +60,24 @@ export interface NativePlaybackState {
 const NativeAudioPlayer =
     registerPlugin<NativeAudioPlayerPlugin>("NativeAudioPlayer");
 
-export async function playNativeAudio(uri: string): Promise<void> {
+export async function playNativeAudio(
+    uri: string,
+    metadata?: {
+        title: string;
+        artist: string;
+        album: string;
+        artworkUrl?: string;
+    }
+): Promise<void> {
     await connectNativeAudioPlayer();
-    await NativeAudioPlayer.play({ uri });
+
+    await NativeAudioPlayer.play({
+        uri,
+        title: metadata?.title ?? "Unknown Title",
+        artist: metadata?.artist ?? "Unknown Artist",
+        album: metadata?.album ?? "Unknown Album",
+        artworkUrl: metadata?.artworkUrl,
+    });
 }
 
 export async function setNativeQueue(

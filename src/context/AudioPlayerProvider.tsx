@@ -128,7 +128,12 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
         engineRef.current = "native";
 
         try {
-          await playNativeAudio(source);
+          await playNativeAudio(source, {
+            title: track?.title ?? "Unknown Title",
+            artist: track?.artist ?? "Unknown Artist",
+            album: track?.album ?? "Unknown Album",
+            artworkUrl: track?.coverUrl,
+          });
           setIsPlaying(true);
           console.log(`${platform} native playback started`);
         } catch (error) {
