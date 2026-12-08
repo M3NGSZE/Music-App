@@ -13,10 +13,19 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "play", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pause", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "resume", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "resume", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "seekTo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPlaybackState", returnType: CAPPluginReturnPromise)
     ]
 
     private var audioPlayer: AVAudioPlayer?
+
+    private var currentUri: String?
+    private var currentTitle = "Unknown Title"
+    private var currentArtist = "Unknown Artist"
+    private var currentAlbum = "Unknown Album"
+
+    private var progressTimer: Timer?
 
     
     @objc func play(_ call: CAPPluginCall) {
@@ -53,6 +62,11 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
 
             audioPlayer = player
 
+            currentUri = uri
+            currentTitle = title
+            currentArtist = artist
+            currentAlbum = album
+
             updateNowPlaying(
                 title: title,
                 artist: artist,
@@ -69,9 +83,17 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
 
     @objc func pause(_ call: CAPPluginCall) {
         audioPlayer?.pause()
-        MPNowPlayingInfoCenter.default().nowPlayingInfo?[
-            MPNowPlayingInfoPropertyPlaybackRate
-        ] = 0.0
+
+        stopProgressUpdates()
+
+        updateNowPlaying(
+            title: currentTitle,
+            artist: currentArtist,
+            album: currentAlbum,
+            duration: audioPlayer?.duration ?? 0
+        )
+
+        notifyPlaybackStateChanged()
         call.resolve()
     }
 
@@ -86,16 +108,37 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
             return
         }
 
+        startProgressUpdates()
+
+        updateNowPlaying(
+            title: currentTitle,
+            artist: currentArtist,
+            album: currentAlbum,
+            duration: player.duration
+        )
+
+        notifyPlaybackStateChanged()
+
         call.resolve()
     }
 
     public func audioPlayerDidFinishPlaying(
-    _ player: AVAudioPlayer,
-    successfully flag: Bool
+        _ player: AVAudioPlayer,
+        successfully flag: Bool
     ) {
         guard player === audioPlayer else { return }
         guard flag else { return }
 
+        stopProgressUpdates()
+
+        updateNowPlaying(
+            title: currentTitle,
+            artist: currentArtist,
+            album: currentAlbum,
+            duration: player.duration
+        )
+
+        notifyPlaybackStateChanged()
         notifyListeners("playbackCompleted", data: [:])
     }
 
@@ -110,8 +153,86 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
             MPMediaItemPropertyArtist: artist,
             MPMediaItemPropertyAlbumTitle: album,
             MPMediaItemPropertyPlaybackDuration: duration,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: 0,
-            MPNowPlayingInfoPropertyPlaybackRate: 1.0
+            MPNowPlayingInfoPropertyElapsedPlaybackTime:
+                audioPlayer?.currentTime ?? 0,
+            MPNowPlayingInfoPropertyPlaybackRate:
+                audioPlayer?.isPlaying == true ? 1.0 : 0.0
         ]
+    }
+
+    @objc func seekTo(_ call: CAPPluginCall) {
+        guard let player = audioPlayer else {
+            call.reject("No audio player initialized.")
+            return
+        }
+
+        // React sends milliseconds; AVAudioPlayer uses seconds.
+        let position = call.getDouble("position") ?? 0
+        let target = max(0, min(position / 1000, player.duration))
+
+        player.currentTime = target
+
+        if player.isPlaying {
+            startProgressUpdates()
+        }
+
+        updateNowPlaying(
+            title: currentTitle,
+            artist: currentArtist,
+            album: currentAlbum,
+            duration: player.duration
+        )
+
+        startProgressUpdates()
+        notifyPlaybackStateChanged()
+        call.resolve()
+    }
+
+    @objc func getPlaybackState(_ call: CAPPluginCall) {
+        call.resolve(playbackStatePayload())
+    }
+
+    private func playbackStatePayload() -> [String: Any] {
+        let player = audioPlayer
+
+        return [
+            "isPlaying": player?.isPlaying ?? false,
+            "uri": currentUri ?? "",
+            "position": (player?.currentTime ?? 0) * 1000,
+            "duration": (player?.duration ?? 0) * 1000,
+            "playbackState": player?.isPlaying == true ? 3 : 2
+        ]
+    }
+
+    private func notifyPlaybackStateChanged() {
+        notifyListeners(
+            "playbackStateChanged",
+            data: playbackStatePayload()
+        )
+    }
+
+    private func startProgressUpdates() {
+        progressTimer?.invalidate()
+
+        progressTimer = Timer.scheduledTimer(
+            withTimeInterval: 0.5,
+            repeats: true
+        ) { [weak self] _ in
+            guard let self = self else { return }
+
+            self.notifyPlaybackStateChanged()
+
+            self.updateNowPlaying(
+                title: self.currentTitle,
+                artist: self.currentArtist,
+                album: self.currentAlbum,
+                duration: self.audioPlayer?.duration ?? 0
+            )
+        }
+    }
+
+    private func stopProgressUpdates() {
+        progressTimer?.invalidate()
+        progressTimer = nil
     }
 }
