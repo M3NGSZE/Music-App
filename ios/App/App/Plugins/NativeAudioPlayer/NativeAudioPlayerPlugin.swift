@@ -74,6 +74,9 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
                 duration: player.duration
             )
 
+            startProgressUpdates()
+            notifyPlaybackStateChanged()
+
             call.resolve()
 
         } catch {
@@ -84,14 +87,15 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
     @objc func pause(_ call: CAPPluginCall) {
         audioPlayer?.pause()
 
+        stopProgressUpdates()
+
         updateNowPlaying(
-            title: title,
-            artist: artist,
-            album: album,
-            duration: player.duration
+            title: currentTitle,
+            artist: currentArtist,
+            album: currentAlbum,
+            duration: audioPlayer?.duration ?? 0
         )
 
-        startProgressUpdates()
         notifyPlaybackStateChanged()
 
         call.resolve()
