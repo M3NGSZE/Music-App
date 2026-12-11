@@ -84,16 +84,16 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
     @objc func pause(_ call: CAPPluginCall) {
         audioPlayer?.pause()
 
-        stopProgressUpdates()
-
         updateNowPlaying(
-            title: currentTitle,
-            artist: currentArtist,
-            album: currentAlbum,
-            duration: audioPlayer?.duration ?? 0
+            title: title,
+            artist: artist,
+            album: album,
+            duration: player.duration
         )
 
+        startProgressUpdates()
         notifyPlaybackStateChanged()
+
         call.resolve()
     }
 
@@ -172,10 +172,6 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
 
         player.currentTime = target
 
-        if player.isPlaying {
-            startProgressUpdates()
-        }
-
         updateNowPlaying(
             title: currentTitle,
             artist: currentArtist,
@@ -183,7 +179,10 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
             duration: player.duration
         )
 
-        startProgressUpdates()
+        if player.isPlaying {
+            startProgressUpdates()
+        }
+
         notifyPlaybackStateChanged()
         call.resolve()
     }
@@ -212,13 +211,22 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
     }
 
     private func startProgressUpdates() {
-        progressTimer?.invalidate()
+        stopProgressUpdates()
+
+        guard audioPlayer?.isPlaying == true else {
+            return
+        }
 
         progressTimer = Timer.scheduledTimer(
             withTimeInterval: 0.5,
             repeats: true
         ) { [weak self] _ in
-            guard let self = self else { return }
+            guard let self = self,
+                let player = self.audioPlayer,
+                player.isPlaying else {
+                self?.stopProgressUpdates()
+                return
+            }
 
             self.notifyPlaybackStateChanged()
 
@@ -226,7 +234,7 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
                 title: self.currentTitle,
                 artist: self.currentArtist,
                 album: self.currentAlbum,
-                duration: self.audioPlayer?.duration ?? 0
+                duration: player.duration
             )
         }
     }

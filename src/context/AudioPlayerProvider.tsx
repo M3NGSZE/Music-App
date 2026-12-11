@@ -233,13 +233,6 @@ const seekTo = useCallback(async (position: number) => {
   const target = Math.max(0, position);
 
   if (engineRef.current === "native") {
-    if (Capacitor.getPlatform() !== "android") {
-      console.warn(
-        "Native seeking for iOS will be added with its Swift implementation.",
-      );
-      return;
-    }
-
     try {
       await seekNativeAudio(target);
       setCurrentPosition(target);
@@ -543,7 +536,9 @@ const seekTo = useCallback(async (position: number) => {
 
   // Listen for native playback state changes.
   useEffect(() => {
-    if (Capacitor.getPlatform() !== "android") {
+    const platform = Capacitor.getPlatform();
+
+    if (platform !== "android" && platform !== "ios") {
       return;
     }
 
@@ -596,8 +591,10 @@ const seekTo = useCallback(async (position: number) => {
 
   // Synchronize Android native playback progress.
   useEffect(() => {
+    const platform = Capacitor.getPlatform();
+
     if (
-      Capacitor.getPlatform() !== "android" ||
+      (platform !== "android" && platform !== "ios") ||
       engineRef.current !== "native" ||
       !isPlaying
     ) {
