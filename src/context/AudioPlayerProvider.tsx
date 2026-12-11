@@ -606,6 +606,7 @@ const seekTo = useCallback(async (position: number) => {
     const syncProgress = async () => {
       try {
         const state = await getNativePlaybackState();
+        console.log("Native progress response:", state);
 
         if (cancelled) return;
 
