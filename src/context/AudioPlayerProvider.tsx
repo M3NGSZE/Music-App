@@ -369,12 +369,11 @@ const seekTo = useCallback(async (position: number) => {
     if (Capacitor.getPlatform() !== "ios") return;
 
     let nextListener: { remove: () => Promise<void> } | undefined;
-
     let previousListener: { remove: () => Promise<void> } | undefined;
-
     let cancelled = false;
 
     void addNativeRemoteNextListener(() => {
+      alert("React received Remote Next!");
       void playNext();
     }).then((handle) => {
       if (cancelled) {
@@ -385,6 +384,7 @@ const seekTo = useCallback(async (position: number) => {
     });
 
     void addNativeRemotePreviousListener(() => {
+      alert("React received Remote Previous!");
       void playPrevious();
     }).then((handle) => {
       if (cancelled) {
@@ -396,7 +396,6 @@ const seekTo = useCallback(async (position: number) => {
 
     return () => {
       cancelled = true;
-
       if (nextListener) void nextListener.remove();
       if (previousListener) void previousListener.remove();
     };
