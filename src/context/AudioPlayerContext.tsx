@@ -12,6 +12,9 @@ export interface AudioPlayerContextType {
     favoriteIds: string[];
     toggleFavorite: (trackId: string) => void;
 
+    debugLogs: string[];
+    clearDebugLogs: () => void;
+
     play: (source: Blob | string, track?: MusicTrack) => Promise<void>;
     playQueue: (tracks: MusicTrack[], index: number) => Promise<void>;
     playNext: () => Promise<void>;

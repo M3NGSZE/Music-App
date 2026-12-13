@@ -53,6 +53,19 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
     }
   });
 
+  const [debugLogs, setDebugLogs] = useState<string[]>([]);
+
+  const addDebugLog = (message: string, data?: unknown) => {
+    const log = data ? `${message}: ${JSON.stringify(data)}` : message;
+
+    console.log(log);
+
+    setDebugLogs((previous) => [
+      ...previous.slice(-19),
+      `${new Date().toLocaleTimeString()} - ${log}`,
+    ]);
+  };
+
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
     getFavoriteIds(),
   );
@@ -102,6 +115,12 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
       console.error("Failed to restore queue index:", error);
       return -1;
     }
+  });
+
+  const initialPlaybackStateRef = useRef({
+    queue,
+    currentIndex,
+    currentTrack,
   });
 
   // Release previously created Blob URLs
@@ -447,7 +466,6 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
 
   // Restore native playback state when React starts.
   useEffect(() => {
-    
     const platform = Capacitor.getPlatform();
 
     if (platform !== "android" && platform !== "ios") return;
@@ -458,22 +476,35 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
       try {
         const state = await getNativePlaybackState();
 
+        const savedQueue = initialPlaybackStateRef.current.queue;
+        const savedIndex = initialPlaybackStateRef.current.currentIndex;
+        const savedTrack = initialPlaybackStateRef.current.currentTrack;
+
+        addDebugLog("Native startup state", state);
+
+        addDebugLog("Saved React queue", {
+          queueLength: savedQueue.length,
+          currentIndex: savedIndex,
+          currentTrack: savedTrack?.title ?? null,
+        });
+
         if (cancelled) return;
 
         // Native player has no track loaded.
         if (!state.uri) {
-          // Restore the saved queue into ExoPlayer without autoplay.
-          if (queue.length > 0) {
-            const savedTrackIndex = queue.findIndex(
-              (track) => track.source === currentTrack?.source,
+          addDebugLog("Native player has no active URI");
+
+          if (savedQueue.length > 0) {
+            const savedTrackIndex = savedQueue.findIndex(
+              (track) => track.source === savedTrack?.source,
             );
 
             const restoredIndex =
               savedTrackIndex !== -1
                 ? savedTrackIndex
-                : Math.max(0, Math.min(currentIndex, queue.length - 1));
+                : Math.max(0, Math.min(savedIndex, savedQueue.length - 1));
 
-            const selectedTrack = queue[restoredIndex];
+            const selectedTrack = savedQueue[restoredIndex];
 
             if (!selectedTrack) {
               engineRef.current = null;
@@ -482,7 +513,7 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
             }
 
             await setNativeQueue(
-              queue.map((track) => ({
+              savedQueue.map((track) => ({
                 id: track.id,
                 title: track.title,
                 artist: track.artist,
@@ -504,10 +535,10 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
             setCurrentTrack(selectedTrack);
             setIsPlaying(false);
 
-            console.log("Native queue restored without autoplay:", {
-              selectedTrack,
+            addDebugLog("Native queue restored without autoplay", {
+              selectedTrack: selectedTrack.title,
               restoredIndex,
-              queueLength: queue.length,
+              queueLength: savedQueue.length,
             });
 
             return;
@@ -516,7 +547,7 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
           engineRef.current = null;
           setIsPlaying(false);
 
-          console.log("No saved native queue to restore.");
+          addDebugLog("No saved native queue to restore.");
           return;
         }
 
@@ -524,14 +555,21 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
         engineRef.current = "native";
         setIsPlaying(state.isPlaying);
 
-        const restoredIndex = queue.findIndex(
+        addDebugLog("Native player already has a track", {
+          uri: state.uri,
+          isPlaying: state.isPlaying,
+          position: state.position,
+          duration: state.duration,
+        });
+
+        const restoredIndex = savedQueue.findIndex(
           (track) => track.source === state.uri,
         );
 
-        // Restore the iOS queue without restarting the current track.
+        // Restore iOS queue without restarting current track.
         if (platform === "ios" && restoredIndex !== -1) {
           await setNativeQueue(
-            queue.map((track) => ({
+            savedQueue.map((track) => ({
               id: track.id,
               title: track.title,
               artist: track.artist,
@@ -551,25 +589,24 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
 
         if (restoredIndex !== -1) {
           setCurrentIndex(restoredIndex);
-          setCurrentTrack(queue[restoredIndex]);
+          setCurrentTrack(savedQueue[restoredIndex]);
         } else {
-          setCurrentTrack((savedTrack) => {
-            if (savedTrack?.source === state.uri) {
-              return savedTrack;
+          setCurrentTrack((previousTrack) => {
+            if (previousTrack?.source === state.uri) {
+              return previousTrack;
             }
 
-            console.warn("Native playback track does not match saved queue.", {
+            addDebugLog("Native playback track does not match saved queue", {
               nativeUri: state.uri,
-              savedTrack,
             });
 
             return null;
           });
         }
 
-        console.log("Native playback state restored:", state);
+        addDebugLog("Native playback state restored", state);
       } catch (error) {
-        console.error("Failed to restore native playback state:", error);
+        addDebugLog("Native playback restoration failed", String(error));
       }
     };
 
@@ -680,7 +717,6 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
     const syncProgress = async () => {
       try {
         const state = await getNativePlaybackState();
-        console.log("Native progress response:", state);
 
         if (cancelled) return;
 
@@ -746,6 +782,8 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
         resume,
         favoriteIds,
         toggleFavorite,
+        debugLogs,
+        clearDebugLogs: () => setDebugLogs([]),
       }}
     >
       <audio
@@ -774,6 +812,35 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
       />
 
       {children}
+
+      <div
+        style={{
+          position: "fixed",
+          bottom: "10px",
+          left: "10px",
+          right: "10px",
+          zIndex: 99999,
+          maxHeight: "35vh",
+          overflowY: "auto",
+          padding: "12px",
+          background: "#111",
+          color: "#00ff88",
+          border: "1px solid #444",
+          borderRadius: "8px",
+          fontSize: "11px",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between" }}>
+          <strong>Native Audio Debug Logs</strong>
+          <button onClick={() => setDebugLogs([])}>Clear</button>
+        </div>
+
+        {debugLogs.map((log, index) => (
+          <p key={index} style={{ margin: "6px 0", overflowWrap: "anywhere" }}>
+            {log}
+          </p>
+        ))}
+      </div>
     </AudioPlayerContext.Provider>
   );
 }
