@@ -414,7 +414,12 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
                 return .commandFailed
             }
 
-            self.notifyListeners("remoteNextRequested", data: [:])
+            print("🎵 iOS Remote Next command received")
+
+            DispatchQueue.main.async {
+                self.notifyListeners("remoteNextRequested", data: [:])
+            }
+
             return .success
         }
 
@@ -423,7 +428,12 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
                 return .commandFailed
             }
 
-            self.notifyListeners("remotePreviousRequested", data: [:])
+            print("🎵 iOS Remote Previous command received")
+
+            DispatchQueue.main.async {
+                self.notifyListeners("remotePreviousRequested", data: [:])
+            }
+
             return .success
         }
 
