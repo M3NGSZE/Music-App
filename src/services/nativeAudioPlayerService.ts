@@ -48,6 +48,16 @@ interface NativeAudioPlayerPlugin {
     skipToNext(): Promise<void>;
     
     skipToPrevious(): Promise<void>;
+
+    addListener(
+        eventName: "remoteNextRequested",
+        listener: () => void
+    ): Promise<PluginListenerHandle>;
+
+    addListener(
+        eventName: "remotePreviousRequested",
+        listener: () => void
+    ): Promise<PluginListenerHandle>;
 }
 export interface NativePlaybackState {
     isPlaying: boolean;
@@ -152,3 +162,21 @@ export function addNativePlaybackStateChangedListener(
         callback
     );
 }
+
+export const addNativeRemoteNextListener = (
+    listener: () => void
+) => {
+    return NativeAudioPlayer.addListener(
+        "remoteNextRequested",
+        listener
+    );
+};
+
+export const addNativeRemotePreviousListener = (
+    listener: () => void
+) => {
+    return NativeAudioPlayer.addListener(
+        "remotePreviousRequested",
+        listener
+    );
+};

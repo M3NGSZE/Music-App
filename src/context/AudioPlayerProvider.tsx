@@ -18,6 +18,8 @@ import {
   getNativePlaybackState,
   skipNativeToNext,
   skipNativeToPrevious,
+  addNativeRemoteNextListener,
+  addNativeRemotePreviousListener,
 } from "../services/nativeAudioPlayerService";
 import type { MusicTrack } from "../types/MusicTrack";
 
@@ -362,6 +364,43 @@ const seekTo = useCallback(async (position: number) => {
     setCurrentIndex(previousIndex);
     await play(previousTrack.source, previousTrack);
   }, [currentIndex, queue, play]);
+
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "ios") return;
+
+    let nextListener: { remove: () => Promise<void> } | undefined;
+
+    let previousListener: { remove: () => Promise<void> } | undefined;
+
+    let cancelled = false;
+
+    void addNativeRemoteNextListener(() => {
+      void playNext();
+    }).then((handle) => {
+      if (cancelled) {
+        void handle.remove();
+      } else {
+        nextListener = handle;
+      }
+    });
+
+    void addNativeRemotePreviousListener(() => {
+      void playPrevious();
+    }).then((handle) => {
+      if (cancelled) {
+        void handle.remove();
+      } else {
+        previousListener = handle;
+      }
+    });
+
+    return () => {
+      cancelled = true;
+
+      if (nextListener) void nextListener.remove();
+      if (previousListener) void previousListener.remove();
+    };
+  }, [playNext, playPrevious]);
 
   // Cleanup playback resources when the provider unmounts
   useEffect(() => {

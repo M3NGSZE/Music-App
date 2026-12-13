@@ -27,6 +27,8 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
 
     private var progressTimer: Timer?
 
+    private var remoteCommandsConfigured = false
+
     
     @objc func play(_ call: CAPPluginCall) {
         guard let uri = call.getString("uri"),
@@ -41,6 +43,9 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
         let album = call.getString("album") ?? "Unknown Album"
 
         do {
+
+            configureRemoteCommands()
+
             try AVAudioSession.sharedInstance().setCategory(
                 .playback,
                 mode: .default
@@ -246,5 +251,136 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
     private func stopProgressUpdates() {
         progressTimer?.invalidate()
         progressTimer = nil
+    }
+
+    private func configureRemoteCommands() {
+        guard !remoteCommandsConfigured else { return }
+
+        let commandCenter = MPRemoteCommandCenter.shared()
+
+        commandCenter.playCommand.isEnabled = true
+        commandCenter.pauseCommand.isEnabled = true
+        commandCenter.togglePlayPauseCommand.isEnabled = true
+
+        commandCenter.playCommand.addTarget { [weak self] _ in
+            guard let self = self, let player = self.audioPlayer else {
+                return .commandFailed
+            }
+
+            guard player.play() else {
+                return .commandFailed
+            }
+
+            self.startProgressUpdates()
+            self.updateNowPlaying(
+                title: self.currentTitle,
+                artist: self.currentArtist,
+                album: self.currentAlbum,
+                duration: player.duration
+            )
+            self.notifyPlaybackStateChanged()
+
+            return .success
+        }
+
+        commandCenter.pauseCommand.addTarget { [weak self] _ in
+            guard let self = self, let player = self.audioPlayer else {
+                return .commandFailed
+            }
+
+            player.pause()
+            self.stopProgressUpdates()
+
+            self.updateNowPlaying(
+                title: self.currentTitle,
+                artist: self.currentArtist,
+                album: self.currentAlbum,
+                duration: player.duration
+            )
+            self.notifyPlaybackStateChanged()
+
+            return .success
+        }
+
+        commandCenter.togglePlayPauseCommand.addTarget { [weak self] _ in
+            guard let self = self, let player = self.audioPlayer else {
+                return .commandFailed
+            }
+
+            if player.isPlaying {
+                player.pause()
+                self.stopProgressUpdates()
+            } else {
+                guard player.play() else {
+                    return .commandFailed
+                }
+                self.startProgressUpdates()
+            }
+
+            self.updateNowPlaying(
+                title: self.currentTitle,
+                artist: self.currentArtist,
+                album: self.currentAlbum,
+                duration: player.duration
+            )
+            self.notifyPlaybackStateChanged()
+
+            return .success
+        }
+
+        commandCenter.changePlaybackPositionCommand.isEnabled = true
+
+        commandCenter.changePlaybackPositionCommand.addTarget {
+            [weak self] event in
+
+            guard
+                let self = self,
+                let positionEvent = event as? MPChangePlaybackPositionCommandEvent,
+                let player = self.audioPlayer
+            else {
+                return .commandFailed
+            }
+
+            let target = max(
+                0,
+                min(positionEvent.positionTime, player.duration)
+            )
+
+            player.currentTime = target
+
+            self.updateNowPlaying(
+                title: self.currentTitle,
+                artist: self.currentArtist,
+                album: self.currentAlbum,
+                duration: player.duration
+            )
+
+            self.notifyPlaybackStateChanged()
+
+            return .success
+        }
+
+        commandCenter.nextTrackCommand.isEnabled = true
+        commandCenter.previousTrackCommand.isEnabled = true
+
+        commandCenter.nextTrackCommand.addTarget { [weak self] _ in
+            guard let self = self else {
+                return .commandFailed
+            }
+
+            self.notifyListeners("remoteNextRequested", data: [:])
+            return .success
+        }
+
+        commandCenter.previousTrackCommand.addTarget { [weak self] _ in
+            guard let self = self else {
+                return .commandFailed
+            }
+
+            self.notifyListeners("remotePreviousRequested", data: [:])
+            return .success
+        }
+
+        remoteCommandsConfigured = true
     }
 }
