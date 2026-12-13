@@ -373,7 +373,7 @@ const seekTo = useCallback(async (position: number) => {
     let cancelled = false;
 
     void addNativeRemoteNextListener(() => {
-      alert("React received Remote Next!");
+      console.log("🎵 React received Remote Next");
       void playNext();
     }).then((handle) => {
       if (cancelled) {
@@ -384,7 +384,7 @@ const seekTo = useCallback(async (position: number) => {
     });
 
     void addNativeRemotePreviousListener(() => {
-      alert("React received Remote Previous!");
+      console.log("🎵 React received Remote Previous");
       void playPrevious();
     }).then((handle) => {
       if (cancelled) {
