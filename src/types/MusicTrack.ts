@@ -6,5 +6,6 @@ export interface MusicTrack {
     duration: number;
     source: string;
     coverUrl?: string;
+    artworkUri?: string;
     isFavorite: boolean;
 }

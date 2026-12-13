@@ -134,7 +134,7 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
             title: track?.title ?? "Unknown Title",
             artist: track?.artist ?? "Unknown Artist",
             album: track?.album ?? "Unknown Album",
-            artworkUrl: track?.coverUrl,
+            artworkUrl: track?.artworkUri,
           });
           setIsPlaying(true);
           console.log(`${platform} native playback started`);

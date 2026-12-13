@@ -3,6 +3,7 @@ import Foundation
 import AVFoundation
 import Capacitor
 import MediaPlayer
+import UIKit
 
 @objc(NativeAudioPlayerPlugin)
 public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
@@ -24,9 +25,8 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
     private var currentTitle = "Unknown Title"
     private var currentArtist = "Unknown Artist"
     private var currentAlbum = "Unknown Album"
-
+    private var currentArtworkUrl: String?
     private var progressTimer: Timer?
-
     private var remoteCommandsConfigured = false
 
     
@@ -41,6 +41,7 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
         let title = call.getString("title") ?? "Unknown Title"
         let artist = call.getString("artist") ?? "Unknown Artist"
         let album = call.getString("album") ?? "Unknown Album"
+        let artworkUrl = call.getString("artworkUrl")
 
         do {
 
@@ -71,6 +72,7 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
             currentTitle = title
             currentArtist = artist
             currentAlbum = album
+            currentArtworkUrl = artworkUrl
 
             updateNowPlaying(
                 title: title,
@@ -151,13 +153,28 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
         notifyListeners("playbackCompleted", data: [:])
     }
 
+    private func loadArtwork(from artworkUrl: String?) -> MPMediaItemArtwork? {
+        guard
+            let artworkUrl = artworkUrl,
+            let url = URL(string: artworkUrl),
+            url.isFileURL,
+            let image = UIImage(contentsOfFile: url.path)
+        else {
+            return nil
+        }
+
+        return MPMediaItemArtwork(boundsSize: image.size) { _ in
+            return image
+        }
+    }
+
     private func updateNowPlaying(
         title: String,
         artist: String,
         album: String,
         duration: TimeInterval
     ) {
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+        var nowPlayingInfo: [String: Any] = [
             MPMediaItemPropertyTitle: title,
             MPMediaItemPropertyArtist: artist,
             MPMediaItemPropertyAlbumTitle: album,
@@ -169,8 +186,15 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
             MPNowPlayingInfoPropertyPlaybackRate:
                 audioPlayer?.isPlaying == true ? 1.0 : 0.0
         ]
+
+        if let artwork = loadArtwork(from: currentArtworkUrl) {
+            nowPlayingInfo[MPMediaItemPropertyArtwork] = artwork
+        }
+
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nowPlayingInfo
+
         print("🎵 Alicia Now Playing metadata:")
-        print(MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:])
+        print(nowPlayingInfo)
     }
 
     @objc func seekTo(_ call: CAPPluginCall) {

@@ -57,6 +57,7 @@ const SongList = () => {
                     coverUrl: song.coverUri
                         ? Capacitor.convertFileSrc(song.coverUri)
                         : undefined,
+                    artworkUri: song.coverUri ?? undefined,
                     fileName: song.name,
                     dateAdded: Date.now(),
                     isFavorite: false,
