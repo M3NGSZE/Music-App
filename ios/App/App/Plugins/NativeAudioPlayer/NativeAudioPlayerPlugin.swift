@@ -162,11 +162,15 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
             MPMediaItemPropertyArtist: artist,
             MPMediaItemPropertyAlbumTitle: album,
             MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyMediaType:
+                MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyElapsedPlaybackTime:
                 audioPlayer?.currentTime ?? 0,
             MPNowPlayingInfoPropertyPlaybackRate:
                 audioPlayer?.isPlaying == true ? 1.0 : 0.0
         ]
+        print("🎵 Alicia Now Playing metadata:")
+        print(MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:])
     }
 
     @objc func seekTo(_ call: CAPPluginCall) {
