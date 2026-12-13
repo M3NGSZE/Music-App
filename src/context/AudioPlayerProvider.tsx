@@ -22,6 +22,7 @@ import {
   addNativeRemotePreviousListener,
 } from "../services/nativeAudioPlayerService";
 import type { MusicTrack } from "../types/MusicTrack";
+import { getFavoriteIds, saveFavoriteIds } from "../services/favoritesService";
 
 interface AudioPlayerProviderProps {
   children: ReactNode;
@@ -53,6 +54,22 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
       return null;
     }
   });
+
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
+    getFavoriteIds(),
+  );
+
+  const toggleFavorite = useCallback((trackId: string) => {
+    setFavoriteIds((previousIds) => {
+      const nextIds = previousIds.includes(trackId)
+        ? previousIds.filter((id) => id !== trackId)
+        : [...previousIds, trackId];
+
+      saveFavoriteIds(nextIds);
+
+      return nextIds;
+    });
+  }, []);
 
   const [queue, setQueue] = useState<MusicTrack[]>(() => {
     if (Capacitor.getPlatform() !== "android") {
@@ -721,6 +738,8 @@ const seekTo = useCallback(async (position: number) => {
         playPrevious,
         pause,
         resume,
+        favoriteIds,
+        toggleFavorite,
       }}
     >
       <audio

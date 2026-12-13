@@ -31,6 +31,8 @@ export default function NowPlayingPage() {
         resume,
         playNext,
         playPrevious,
+        favoriteIds,
+        toggleFavorite,
     } = useAudioPlayer();
 
     // Temporary preview for browser UI development.
@@ -146,9 +148,22 @@ export default function NowPlayingPage() {
                 </button>
 
                 <button
+                    onClick={() => {
+                        if (currentTrack) {
+                            toggleFavorite(currentTrack.id);
+                        }
+                    }}
+                    disabled={!currentTrack}
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
                 >
-                    <Heart size={24} className="shrink-0 text-white/50" />
+                    <Heart
+                        size={24}
+                        className={`shrink-0 transition-colors ${
+                            currentTrack && favoriteIds.includes(currentTrack.id)
+                                ? "fill-violet-500 text-violet-500"
+                                : "text-white/50"
+                        }`}
+                    />
                 </button>
 
                 <button

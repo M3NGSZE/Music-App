@@ -9,6 +9,9 @@ export interface AudioPlayerContextType {
     currentPosition: number;
     duration: number;
 
+    favoriteIds: string[];
+    toggleFavorite: (trackId: string) => void;
+
     play: (source: Blob | string, track?: MusicTrack) => Promise<void>;
     playQueue: (tracks: MusicTrack[], index: number) => Promise<void>;
     playNext: () => Promise<void>;
