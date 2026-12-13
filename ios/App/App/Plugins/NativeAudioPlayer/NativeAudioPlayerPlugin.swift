@@ -26,6 +26,7 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
     private var currentArtist = "Unknown Artist"
     private var currentAlbum = "Unknown Album"
     private var currentArtworkUrl: String?
+    private var currentArtwork: MPMediaItemArtwork?
     private var progressTimer: Timer?
     private var remoteCommandsConfigured = false
 
@@ -73,6 +74,7 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
             currentArtist = artist
             currentAlbum = album
             currentArtworkUrl = artworkUrl
+            currentArtwork = loadArtwork(from: artworkUrl)
 
             updateNowPlaying(
                 title: title,
@@ -187,7 +189,7 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
                 audioPlayer?.isPlaying == true ? 1.0 : 0.0
         ]
 
-        if let artwork = loadArtwork(from: currentArtworkUrl) {
+        if let artwork = currentArtwork {
             nowPlayingInfo[MPMediaItemPropertyArtwork] = artwork
         }
 
