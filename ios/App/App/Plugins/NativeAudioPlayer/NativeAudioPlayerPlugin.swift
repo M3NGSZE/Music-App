@@ -155,13 +155,29 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
         notifyListeners("playbackCompleted", data: [:])
     }
 
+    
     private func loadArtwork(from artworkUrl: String?) -> MPMediaItemArtwork? {
-        guard
-            let artworkUrl = artworkUrl,
-            let url = URL(string: artworkUrl),
-            url.isFileURL,
-            let image = UIImage(contentsOfFile: url.path)
-        else {
+        var image: UIImage?
+
+        // First, try to load the song's actual album artwork.
+        if let artworkUrl = artworkUrl,
+        let url = URL(string: artworkUrl),
+        url.isFileURL {
+            image = UIImage(contentsOfFile: url.path)
+        }
+
+        // If the song has no artwork, use the default cover.
+        if image == nil,
+        let fallbackURL = Bundle.main.url(
+            forResource: "default-cover",
+            withExtension: "png",
+            subdirectory: "public/assets/images"
+        ) {
+            image = UIImage(contentsOfFile: fallbackURL.path)
+        }
+
+        guard let image = image else {
+            print("Alicia: Could not load album artwork or default cover.")
             return nil
         }
 
