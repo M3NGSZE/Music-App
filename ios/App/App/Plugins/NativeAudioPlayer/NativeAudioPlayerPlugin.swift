@@ -16,12 +16,18 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
         CAPPluginMethod(name: "pause", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "resume", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "seekTo", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "getPlaybackState", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "getPlaybackState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setQueue", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "skipToNext", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "skipToPrevious", returnType: CAPPluginReturnPromise)
     ]
 
     private var audioPlayer: AVAudioPlayer?
-
     private var currentUri: String?
+
+    private var playbackQueue: [[String: Any]] = []
+    private var currentQueueIndex: Int = -1
+
     private var currentTitle = "Unknown Title"
     private var currentArtist = "Unknown Artist"
     private var currentAlbum = "Unknown Album"
@@ -93,6 +99,161 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
         }
     }
 
+    private func playQueueTrack(at index: Int) throws {
+        guard index >= 0 && index < playbackQueue.count else {
+            throw NSError(
+                domain: "NativeAudioPlayer",
+                code: 1,
+                userInfo: [
+                    NSLocalizedDescriptionKey: "Invalid queue index."
+                ]
+            )
+        }
+
+        let track = playbackQueue[index]
+
+        guard
+            let uri = track["source"] as? String,
+            let url = URL(string: uri),
+            url.isFileURL
+        else {
+            throw NSError(
+                domain: "NativeAudioPlayer",
+                code: 2,
+                userInfo: [
+                    NSLocalizedDescriptionKey: "Invalid audio file URI."
+                ]
+            )
+        }
+
+        let title = track["title"] as? String ?? "Unknown Title"
+        let artist = track["artist"] as? String ?? "Unknown Artist"
+        let album = track["album"] as? String ?? "Unknown Album"
+        let artworkUrl = track["artworkUri"] as? String
+
+        try AVAudioSession.sharedInstance().setCategory(
+            .playback,
+            mode: .default
+        )
+
+        try AVAudioSession.sharedInstance().setActive(true)
+
+        audioPlayer?.stop()
+        audioPlayer = nil
+
+        let player = try AVAudioPlayer(contentsOf: url)
+        player.delegate = self
+        player.prepareToPlay()
+
+        guard player.play() else {
+            throw NSError(
+                domain: "NativeAudioPlayer",
+                code: 3,
+                userInfo: [
+                    NSLocalizedDescriptionKey: "Unable to start audio playback."
+                ]
+            )
+        }
+
+        audioPlayer = player
+
+        currentQueueIndex = index
+        currentUri = uri
+        currentTitle = title
+        currentArtist = artist
+        currentAlbum = album
+        currentArtworkUrl = artworkUrl
+        currentArtwork = loadArtwork(from: artworkUrl)
+
+        updateNowPlaying(
+            title: title,
+            artist: artist,
+            album: album,
+            duration: player.duration
+        )
+
+        startProgressUpdates()
+        notifyPlaybackStateChanged()
+    }
+
+    @objc func setQueue(_ call: CAPPluginCall) {
+        guard let tracks = call.getArray("tracks") as? [[String: Any]] else {
+            call.reject("Invalid playback queue.")
+            return
+        }
+
+        let startIndex = call.getInt("startIndex") ?? 0
+        let autoPlay = call.getBool("autoPlay") ?? true
+        let position = call.getDouble("position") ?? 0
+
+        guard !tracks.isEmpty,
+            startIndex >= 0,
+            startIndex < tracks.count else {
+            call.reject("Invalid queue or starting index.")
+            return
+        }
+
+        playbackQueue = tracks
+        currentQueueIndex = startIndex
+
+        if autoPlay {
+            do {
+                try playQueueTrack(at: startIndex)
+
+                if position > 0, let player = audioPlayer {
+                    player.currentTime = position / 1000
+
+                    updateNowPlaying(
+                        title: currentTitle,
+                        artist: currentArtist,
+                        album: currentAlbum,
+                        duration: player.duration
+                    )
+
+                    notifyPlaybackStateChanged()
+                }
+
+                call.resolve()
+            } catch {
+                call.reject("Failed to start queue.", nil, error)
+            }
+        } else {
+            call.resolve()
+        }
+    }
+
+    @objc func skipToNext(_ call: CAPPluginCall) {
+        let nextIndex = currentQueueIndex + 1
+
+        guard nextIndex < playbackQueue.count else {
+            call.reject("No next track in the queue.")
+            return
+        }
+
+        do {
+            try playQueueTrack(at: nextIndex)
+            call.resolve()
+        } catch {
+            call.reject("Failed to play next track.", nil, error)
+        }
+    }
+
+    @objc func skipToPrevious(_ call: CAPPluginCall) {
+        let previousIndex = currentQueueIndex - 1
+
+        guard previousIndex >= 0 else {
+            call.reject("No previous track in the queue.")
+            return
+        }
+
+        do {
+            try playQueueTrack(at: previousIndex)
+            call.resolve()
+        } catch {
+            call.reject("Failed to play previous track.", nil, error)
+        }
+    }
+
     @objc func pause(_ call: CAPPluginCall) {
         audioPlayer?.pause()
 
@@ -144,17 +305,28 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
 
         stopProgressUpdates()
 
-        updateNowPlaying(
-            title: currentTitle,
-            artist: currentArtist,
-            album: currentAlbum,
-            duration: player.duration
-        )
+        let nextIndex = currentQueueIndex + 1
 
-        notifyPlaybackStateChanged()
-        notifyListeners("playbackCompleted", data: [:])
+        if nextIndex < playbackQueue.count {
+            do {
+                try playQueueTrack(at: nextIndex)
+            } catch {
+                print("Failed to play next queue track:", error)
+                notifyPlaybackStateChanged()
+                notifyListeners("playbackCompleted", data: [:])
+            }
+        } else {
+            updateNowPlaying(
+                title: currentTitle,
+                artist: currentArtist,
+                album: currentAlbum,
+                duration: player.duration
+            )
+
+            notifyPlaybackStateChanged()
+            notifyListeners("playbackCompleted", data: [:])
+        }
     }
-
     
     private func loadArtwork(from artworkUrl: String?) -> MPMediaItemArtwork? {
         var image: UIImage?
@@ -414,13 +586,21 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
                 return .commandFailed
             }
 
-            print("🎵 iOS Remote Next command received")
+            print("🎵 iOS Native Next command received")
 
-            DispatchQueue.main.async {
-                self.notifyListeners("remoteNextRequested", data: [:])
+            let nextIndex = self.currentQueueIndex + 1
+
+            guard nextIndex < self.playbackQueue.count else {
+                return .noSuchContent
             }
 
-            return .success
+            do {
+                try self.playQueueTrack(at: nextIndex)
+                return .success
+            } catch {
+                print("Native Next failed:", error)
+                return .commandFailed
+            }
         }
 
         commandCenter.previousTrackCommand.addTarget { [weak self] _ in
@@ -428,13 +608,21 @@ public class NativeAudioPlayerPlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayer
                 return .commandFailed
             }
 
-            print("🎵 iOS Remote Previous command received")
+            print("🎵 iOS Native Previous command received")
 
-            DispatchQueue.main.async {
-                self.notifyListeners("remotePreviousRequested", data: [:])
+            let previousIndex = self.currentQueueIndex - 1
+
+            guard previousIndex >= 0 else {
+                return .noSuchContent
             }
 
-            return .success
+            do {
+                try self.playQueueTrack(at: previousIndex)
+                return .success
+            } catch {
+                print("Native Previous failed:", error)
+                return .commandFailed
+            }
         }
 
         remoteCommandsConfigured = true

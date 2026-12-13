@@ -18,8 +18,6 @@ import {
   getNativePlaybackState,
   skipNativeToNext,
   skipNativeToPrevious,
-  addNativeRemoteNextListener,
-  addNativeRemotePreviousListener,
 } from "../services/nativeAudioPlayerService";
 import type { MusicTrack } from "../types/MusicTrack";
 import { getFavoriteIds, saveFavoriteIds } from "../services/favoritesService";
@@ -72,17 +70,17 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
   }, []);
 
   const [queue, setQueue] = useState<MusicTrack[]>(() => {
-    if (Capacitor.getPlatform() !== "android") {
+    const platform = Capacitor.getPlatform();
+
+    if (platform !== "android" && platform !== "ios") {
       return [];
     }
 
     try {
       const savedQueue = localStorage.getItem(QUEUE_STORAGE_KEY);
-
       if (!savedQueue) return [];
 
       const parsedQueue = JSON.parse(savedQueue);
-
       return Array.isArray(parsedQueue) ? parsedQueue : [];
     } catch (error) {
       console.error("Failed to restore playback queue:", error);
@@ -91,13 +89,14 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
   });
 
   const [currentIndex, setCurrentIndex] = useState<number>(() => {
-    if (Capacitor.getPlatform() !== "android") {
+    const platform = Capacitor.getPlatform();
+
+    if (platform !== "android" && platform !== "ios") {
       return -1;
     }
 
     try {
       const savedIndex = localStorage.getItem(QUEUE_INDEX_STORAGE_KEY);
-
       return savedIndex !== null ? Number(savedIndex) : -1;
     } catch (error) {
       console.error("Failed to restore queue index:", error);
@@ -247,32 +246,30 @@ export function AudioPlayerProvider({ children }: AudioPlayerProviderProps) {
     }
   }, [currentTrack, play]);
 
+  const seekTo = useCallback(async (position: number) => {
+    const target = Math.max(0, position);
 
-const seekTo = useCallback(async (position: number) => {
-  const target = Math.max(0, position);
+    if (engineRef.current === "native") {
+      try {
+        await seekNativeAudio(target);
+        setCurrentPosition(target);
+      } catch (error) {
+        console.error("Native seek failed:", error);
+      }
 
-  if (engineRef.current === "native") {
-    try {
-      await seekNativeAudio(target);
-      setCurrentPosition(target);
-    } catch (error) {
-      console.error("Native seek failed:", error);
+      return;
     }
 
-    return;
-  }
+    const audio = audioRef.current;
 
-  const audio = audioRef.current;
+    if (!audio || !Number.isFinite(audio.duration)) return;
 
-  if (!audio || !Number.isFinite(audio.duration)) return;
+    const durationMs = audio.duration * 1000;
+    const clampedPosition = Math.min(target, durationMs);
 
-  const durationMs = audio.duration * 1000;
-  const clampedPosition = Math.min(target, durationMs);
-
-  audio.currentTime = clampedPosition / 1000;
-  setCurrentPosition(clampedPosition);
-}, []);
-
+    audio.currentTime = clampedPosition / 1000;
+    setCurrentPosition(clampedPosition);
+  }, []);
 
   // Play a selected track and establish its queue
   const playQueue = useCallback(
@@ -287,8 +284,9 @@ const seekTo = useCallback(async (position: number) => {
       const platform = Capacitor.getPlatform();
 
       if (
-        platform === "android" &&
-        selectedTrack.source.startsWith("content://")
+        (platform === "android" &&
+          selectedTrack.source.startsWith("content://")) ||
+        (platform === "ios" && selectedTrack.source.startsWith("file://"))
       ) {
         try {
           engineRef.current = "native";
@@ -307,6 +305,7 @@ const seekTo = useCallback(async (position: number) => {
               artist: track.artist,
               album: track.album,
               source: track.source,
+              artworkUri: track.artworkUri,
             })),
             index,
           );
@@ -330,7 +329,8 @@ const seekTo = useCallback(async (position: number) => {
   // Play the next track
   const playNext = useCallback(async () => {
     if (
-      Capacitor.getPlatform() === "android" &&
+      (Capacitor.getPlatform() === "android" ||
+        Capacitor.getPlatform() === "ios") &&
       engineRef.current === "native"
     ) {
       try {
@@ -360,7 +360,8 @@ const seekTo = useCallback(async (position: number) => {
   // Play the previous track
   const playPrevious = useCallback(async () => {
     if (
-      Capacitor.getPlatform() === "android" &&
+      (Capacitor.getPlatform() === "android" ||
+        Capacitor.getPlatform() === "ios") &&
       engineRef.current === "native"
     ) {
       try {
@@ -381,42 +382,6 @@ const seekTo = useCallback(async (position: number) => {
     setCurrentIndex(previousIndex);
     await play(previousTrack.source, previousTrack);
   }, [currentIndex, queue, play]);
-
-  useEffect(() => {
-    if (Capacitor.getPlatform() !== "ios") return;
-
-    let nextListener: { remove: () => Promise<void> } | undefined;
-    let previousListener: { remove: () => Promise<void> } | undefined;
-    let cancelled = false;
-
-    void addNativeRemoteNextListener(() => {
-      console.log("🎵 React received Remote Next");
-      void playNext();
-    }).then((handle) => {
-      if (cancelled) {
-        void handle.remove();
-      } else {
-        nextListener = handle;
-      }
-    });
-
-    void addNativeRemotePreviousListener(() => {
-      console.log("🎵 React received Remote Previous");
-      void playPrevious();
-    }).then((handle) => {
-      if (cancelled) {
-        void handle.remove();
-      } else {
-        previousListener = handle;
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      if (nextListener) void nextListener.remove();
-      if (previousListener) void previousListener.remove();
-    };
-  }, [playNext, playPrevious]);
 
   // Cleanup playback resources when the provider unmounts
   useEffect(() => {
@@ -457,19 +422,22 @@ const seekTo = useCallback(async (position: number) => {
     }
   }, [currentTrack]);
 
-  // Save Android playback queue and current index.
+  // Save native playback queue and current index.
   useEffect(() => {
-    if (Capacitor.getPlatform() !== "android") {
-      return;
-    }
+    const platform = Capacitor.getPlatform();
+
+    if (platform !== "android" && platform !== "ios") return;
+
+    const expectedPrefix = platform === "android" ? "content://" : "file://";
 
     try {
-      if (
-        queue.length > 0 &&
-        queue.every((track) => track.source.startsWith("content://"))
+      if (queue.length === 0) {
+        localStorage.removeItem(QUEUE_STORAGE_KEY);
+        localStorage.removeItem(QUEUE_INDEX_STORAGE_KEY);
+      } else if (
+        queue.every((track) => track.source.startsWith(expectedPrefix))
       ) {
         localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(queue));
-
         localStorage.setItem(QUEUE_INDEX_STORAGE_KEY, String(currentIndex));
       }
     } catch (error) {
@@ -477,11 +445,12 @@ const seekTo = useCallback(async (position: number) => {
     }
   }, [queue, currentIndex]);
 
-  // Restore Android native playback state when React starts.
+  // Restore native playback state when React starts.
   useEffect(() => {
-    if (Capacitor.getPlatform() !== "android") {
-      return;
-    }
+    
+    const platform = Capacitor.getPlatform();
+
+    if (platform !== "android" && platform !== "ios") return;
 
     let cancelled = false;
 
@@ -519,6 +488,7 @@ const seekTo = useCallback(async (position: number) => {
                 artist: track.artist,
                 album: track.album,
                 source: track.source,
+                artworkUri: track.artworkUri,
               })),
               restoredIndex,
               {
@@ -550,13 +520,34 @@ const seekTo = useCallback(async (position: number) => {
           return;
         }
 
-        // Native Android player already has a track.
+        // Native player already has a track.
         engineRef.current = "native";
         setIsPlaying(state.isPlaying);
 
         const restoredIndex = queue.findIndex(
           (track) => track.source === state.uri,
         );
+
+        // Restore the iOS queue without restarting the current track.
+        if (platform === "ios" && restoredIndex !== -1) {
+          await setNativeQueue(
+            queue.map((track) => ({
+              id: track.id,
+              title: track.title,
+              artist: track.artist,
+              album: track.album,
+              source: track.source,
+              artworkUri: track.artworkUri,
+            })),
+            restoredIndex,
+            {
+              autoPlay: false,
+              position: state.position,
+            },
+          );
+
+          if (cancelled) return;
+        }
 
         if (restoredIndex !== -1) {
           setCurrentIndex(restoredIndex);
@@ -587,7 +578,7 @@ const seekTo = useCallback(async (position: number) => {
     return () => {
       cancelled = true;
     };
-  }, [queue, currentIndex, currentTrack]);
+  }, []);
 
   // Listen for native playback state changes.
   useEffect(() => {
@@ -626,6 +617,34 @@ const seekTo = useCallback(async (position: number) => {
           void handle.remove();
         } else {
           listener = handle;
+
+          getNativePlaybackState()
+            .then((state) => {
+              if (cancelled) return;
+
+              setIsPlaying(state.isPlaying);
+              setCurrentPosition(state.position);
+              setDuration(state.duration > 0 ? state.duration : 0);
+
+              if (state.uri) {
+                const matchedIndex = queue.findIndex(
+                  (track) => track.source === state.uri,
+                );
+
+                if (matchedIndex !== -1) {
+                  setCurrentIndex(matchedIndex);
+                  setCurrentTrack(queue[matchedIndex]);
+                }
+              }
+
+              console.log("Initial native playback state:", state);
+            })
+            .catch((error) => {
+              console.error(
+                "Failed to get initial native playback state:",
+                error,
+              );
+            });
         }
       })
       .catch((error) => {
@@ -691,21 +710,11 @@ const seekTo = useCallback(async (position: number) => {
 
     addNativePlaybackCompletedListener(() => {
       console.log("Native playback completed");
-
       setIsPlaying(false);
-
-      // Android ExoPlayer manages its own queue.
-      // React should not advance it again.
-      if (Capacitor.getPlatform() !== "android") {
-        void playNextRef.current();
-      }
     })
       .then((handle) => {
-        if (cancelled) {
-          void handle.remove();
-        } else {
-          listener = handle;
-        }
+        if (cancelled) void handle.remove();
+        else listener = handle;
       })
       .catch((error) => {
         console.error(
@@ -716,10 +725,7 @@ const seekTo = useCallback(async (position: number) => {
 
     return () => {
       cancelled = true;
-
-      if (listener) {
-        void listener.remove();
-      }
+      if (listener) void listener.remove();
     };
   }, []);
 
